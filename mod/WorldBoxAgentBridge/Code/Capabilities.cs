@@ -13,6 +13,7 @@ namespace WorldBoxAgentBridge
             { "event.disaster", false },
             { "rules.time_scale", false },
             { "rules.growth_rate", false },
+            { "terraform", false },
         };
 
         public static void MarkLoaded(string name, bool loaded)

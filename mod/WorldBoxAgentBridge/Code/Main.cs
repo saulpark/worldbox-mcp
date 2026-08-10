@@ -18,6 +18,7 @@ namespace WorldBoxAgentBridge
             Capabilities.MarkLoaded("event.plague", true);
             Capabilities.MarkLoaded("event.disaster", true);
             Capabilities.MarkLoaded("rules.time_scale", true);
+            Capabilities.MarkLoaded("terraform", true);
             Debug.Log("[WorldBoxAgentBridge] listening on 127.0.0.1:8765");
         }
 
@@ -36,6 +37,9 @@ namespace WorldBoxAgentBridge
                     break;
                 case "state":
                     Hooks.StateHook.Handle(command);
+                    break;
+                case "terraform":
+                    Hooks.TerraformHook.Handle(command);
                     break;
                 case "event":
                 {

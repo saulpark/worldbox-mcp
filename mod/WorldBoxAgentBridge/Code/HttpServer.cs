@@ -70,6 +70,7 @@ namespace WorldBoxAgentBridge
                 case "/capabilities": kind = "capabilities"; requiredMethod = "GET"; break;
                 case "/event": kind = "event"; requiredMethod = "POST"; break;
                 case "/rules": kind = "rules"; requiredMethod = "POST"; break;
+                case "/terraform": kind = "terraform"; requiredMethod = "POST"; break;
                 default: kind = null; requiredMethod = null; break;
             }
 
