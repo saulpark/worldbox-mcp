@@ -1010,6 +1010,7 @@ using System.IO;
 using System.Net;
 using System.Text;
 using System.Threading;
+using UnityEngine;
 
 namespace WorldBoxAgentBridge
 {
@@ -1048,7 +1049,17 @@ namespace WorldBoxAgentBridge
                     if (!_running) return;
                     continue;
                 }
-                HandleRequest(ctx);
+
+                try
+                {
+                    HandleRequest(ctx);
+                }
+                catch (Exception ex)
+                {
+                    // Without this, an exception here would silently kill the
+                    // background listener thread and take the whole bridge down.
+                    Debug.LogError("[WorldBoxAgentBridge] HandleRequest threw: " + ex);
+                }
             }
         }
 
