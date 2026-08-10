@@ -46,6 +46,10 @@ this depends on.
   way to catch a single hook's compile failure and keep the rest running. If a future
   WorldBox update breaks e.g. `Meteorite.spawnMeteoriteDisaster`, the whole bridge goes
   down until that line is fixed, not just `event.disaster`.
+- **`worldbox_terraform`'s `raise`/`lower` are per-call increments, not an absolute
+  height.** No "set height to N" API was found in the game — each call nudges height
+  by one small step. Claude has no feedback signal for how much a call actually
+  changed (no per-tile height field exists in `/state`), only that the call succeeded.
 
 ## Manual integration checklist
 
@@ -67,5 +71,10 @@ and a world loaded that has at least two kingdoms:
 - [ ] `worldbox_set_rule` with `param: time_scale` → game speed visibly changes
 - [ ] `worldbox_set_rule` with `param: growth_rate` → returns a clear 501, not a crash
       or a silent no-op
+- [ ] `worldbox_terraform` with `action: set_tile_type` → tile visibly changes terrain
+      type in-game
+- [ ] `worldbox_terraform` with `action: raise`/`lower` → tile height visibly changes
+- [ ] `worldbox_terraform` with an out-of-bounds `x`/`y` or an unknown `tileType` →
+      clean 400, not a crash or a silent no-op
 - [ ] Quit WorldBox, then `worldbox_get_state` from Claude Code → clear error, not a
       hang or crash
