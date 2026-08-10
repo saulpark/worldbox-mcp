@@ -15,7 +15,7 @@ Investigated with `ilspycmd` (`dotnet tool install -g ilspycmd`) against
   - population: `kingdom.getPopulationTotal()` (int, defined directly on `Kingdom`).
   - atWar: `kingdom.hasEnemies()` (bool, defined directly on `Kingdom`, delegates to `World.world.wars.hasWars(this)`).
 - World tick: `World.world.map_stats.history_current_year` (int) — this is the in-game *year* counter, not a raw engine tick. No lower-level "tick" field was found in the time available; year is a reasonable, monotonically increasing proxy for "world time" and satisfies the spec's `/state` requirement.
-- Active disasters: **not implemented for v1.** No `DisasterManager` or equivalent "currently active disasters" list was found within this investigation's time budget — only `DisasterAsset`/`DisasterLibrary`/`Meteorite` classes exist, which look like disaster *definitions*, not a live active-instances registry. `/state`'s `activeDisasters` returns an empty array `[]` for now rather than guessing at an API that wasn't confirmed. Revisit if a real need for this field comes up — Task 16's own meteor investigation may turn up the missing piece.
+- Active disasters: **not implemented for v1.** No `DisasterManager` or equivalent "currently active disasters" list was found within this investigation's time budget — only `DisasterAsset`/`DisasterLibrary`/`Meteorite` classes exist, which look like disaster *definitions*, not a live active-instances registry. `/state`'s `activeDisasters` returns an empty array `[]` for now rather than guessing at an API that wasn't confirmed. (Closed: Task 16's own meteor investigation, below, traced `DisasterLibrary`/`Meteorite` fully and did not turn up an active-instances list either — this stays a genuine v1 gap, not a placeholder.)
 
 ## event.spawn_actor
 
@@ -77,7 +77,7 @@ via `Config.setWorldSpeed(...)` — mutating the active asset's multiplier in pl
 Guard: `time_scale_asset` is declared `= null` and may not be set before a world is loaded — null-check and
 400 if so.
 
-## rules.growth_rate — NOT FOUND, needs a decision
+## rules.growth_rate — NOT FOUND (deferred from v1)
 
 No global population-growth-rate multiplier exists in this game the way `time_scale` does. Checked and ruled out:
 - `Config` (the game's central static settings class): no growth/reproduction/birth/fertility field.
@@ -91,13 +91,10 @@ No global population-growth-rate multiplier exists in this game the way `time_sc
 Population growth in this game appears to be driven by decentralized AI-behavior-tree logic per actor
 (not found/traced further — would require decompiling the AI behaviour system, a much larger investigation
 than the other four capabilities combined). This is a genuine "harder than expected" v1 item, exactly the
-kind the approved spec's Known Risks section anticipated. Options going into Task 17:
-1. Ship v1 without `growth_rate` (leave `Capabilities` reporting `rules.growth_rate: false` permanently for
-   now) — honest about what wasn't found, revisit later.
-2. Spend further investigation budget on the AI behaviour tree to find an indirect lever.
-3. Accept a narrower proxy (e.g. bypass `haveNutritionForNewBaby()`'s gate) — not a real "rate," more of a
-   hack, not recommended.
-Decision: pending controller/user input. One early note relevant to Task 17: simulation speed is read as
-`Time.fixedDeltaTime * Config.time_scale_asset.multiplier` inside `MapBox` — so `Config.time_scale_asset` (some kind
-of selectable `TimeScaleAsset`) is the real speed control, not a simple settable float. Needs its own investigation
-in Task 17 to find out whether it's a swappable enum/asset reference or has a directly settable `multiplier`.
+kind the approved spec's Known Risks section anticipated.
+
+**Decision (taken, shipped):** ship v1 without `growth_rate`. `Capabilities` permanently reports
+`rules.growth_rate: false`, and `RulesHook` returns a distinct `501 {"reason":"growth_rate not implemented
+in this version"}` rather than a generic "unknown param" — see `## rules.time_scale` above, which was
+implemented in the same task. Revisiting `growth_rate` later would mean decompiling the AI behaviour tree,
+not adding a field to `Config`.
