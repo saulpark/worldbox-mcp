@@ -1,0 +1,25 @@
+# WorldBox internals — findings
+
+Investigated with `ilspycmd` (`dotnet tool install -g ilspycmd`) against
+`~/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/StreamingAssets/mods/NML/Assembly-CSharp-Publicized.dll`.
+
+## /state
+
+- Singleton: `World.world` (static property, `MapBox.instance` under the hood) — namespace-less, callable directly as `World.world` from mod code.
+- Civ kingdom list: `World.world.kingdoms` is a `KingdomManager` (`: MetaSystemManager<Kingdom, KingdomData>` `: CoreSystemManager<Kingdom, KingdomData>`). The live list is the public field `World.world.kingdoms.list` — a `List<Kingdom>`.
+  (There's also `World.world.kingdoms_wild` — a `WildKingdomsManager` for wild/non-civ kingdoms. v1 only surfaces civ kingdoms via `.kingdoms.list`; wild kingdoms are out of scope.)
+- Kingdom fields (all on `Kingdom`, which is `MetaObjectWithTraits<KingdomData, KingdomTrait>`):
+  - id: `kingdom.getID()` (long) — or equivalently `kingdom.data.id`, inherited from `BaseSystemData.id`.
+  - name: `kingdom.data.name` (string, from `BaseSystemData.name`).
+  - race: `kingdom.data.original_actor_asset` (string, from `KingdomData`). **Not** `raceId` — that property exists but is marked `[Obsolete(..., true)]` (a compile error if referenced); `original_actor_asset` is the real field it forwards to.
+  - population: `kingdom.getPopulationTotal()` (int, defined directly on `Kingdom`).
+  - atWar: `kingdom.hasEnemies()` (bool, defined directly on `Kingdom`, delegates to `World.world.wars.hasWars(this)`).
+- World tick: `World.world.map_stats.history_current_year` (int) — this is the in-game *year* counter, not a raw engine tick. No lower-level "tick" field was found in the time available; year is a reasonable, monotonically increasing proxy for "world time" and satisfies the spec's `/state` requirement.
+- Active disasters: **not implemented for v1.** No `DisasterManager` or equivalent "currently active disasters" list was found within this investigation's time budget — only `DisasterAsset`/`DisasterLibrary`/`Meteorite` classes exist, which look like disaster *definitions*, not a live active-instances registry. `/state`'s `activeDisasters` returns an empty array `[]` for now rather than guessing at an API that wasn't confirmed. Revisit if a real need for this field comes up — Task 16's own meteor investigation may turn up the missing piece.
+
+## event.spawn_actor, event.plague, event.disaster, rules.time_scale, rules.growth_rate
+
+Not yet investigated — reserved for Tasks 14–17. One early note relevant to Task 17: simulation speed is read as
+`Time.fixedDeltaTime * Config.time_scale_asset.multiplier` inside `MapBox` — so `Config.time_scale_asset` (some kind
+of selectable `TimeScaleAsset`) is the real speed control, not a simple settable float. Needs its own investigation
+in Task 17 to find out whether it's a swappable enum/asset reference or has a directly settable `multiplier`.
