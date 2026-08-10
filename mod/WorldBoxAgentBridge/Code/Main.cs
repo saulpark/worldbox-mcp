@@ -12,6 +12,7 @@ namespace WorldBoxAgentBridge
         {
             _server = new HttpServer();
             _server.Start(8765);
+            Capabilities.MarkLoaded("state", true);
             Debug.Log("[WorldBoxAgentBridge] listening on 127.0.0.1:8765");
         }
 
@@ -27,6 +28,9 @@ namespace WorldBoxAgentBridge
                 case "capabilities":
                     command.StatusCode = 200;
                     command.ResultJson = Capabilities.ToJson();
+                    break;
+                case "state":
+                    Hooks.StateHook.Handle(command);
                     break;
                 default:
                     command.StatusCode = 501;
