@@ -5,6 +5,7 @@ import { getStateInputShape, getStateHandler } from "./tools/getState.js";
 import { triggerEventInputShape, triggerEventHandler } from "./tools/triggerEvent.js";
 import { setRuleInputShape, setRuleHandler } from "./tools/setRule.js";
 import { listCapabilitiesInputShape, listCapabilitiesHandler } from "./tools/listCapabilities.js";
+import { terraformInputShape, terraformHandler } from "./tools/terraform.js";
 
 const client = new WorldBoxClient({
   baseUrl: process.env.WORLDBOX_BRIDGE_URL ?? "http://127.0.0.1:8765",
@@ -38,6 +39,13 @@ server.tool(
   "List which WorldBox bridge capabilities actually loaded in the currently running game. Check this before assuming an event/rule is available.",
   listCapabilitiesInputShape,
   () => listCapabilitiesHandler(client)
+);
+
+server.tool(
+  "worldbox_terraform",
+  "Reshape terrain at a specific map tile: paint its terrain type (set_tile_type, needs tileType) or raise/lower its height by one increment per call. Check worldbox_get_state's mapWidth/mapHeight first — x/y outside that range returns an error.",
+  terraformInputShape,
+  (input) => terraformHandler(client, input)
 );
 
 const transport = new StdioServerTransport();
