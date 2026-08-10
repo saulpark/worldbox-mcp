@@ -13,7 +13,7 @@
 - On-demand interaction only — no autonomous/background loop that acts without an explicit instruction in the current turn.
 - No camera/UI control in this plan (out of scope per the approved spec).
 - The mod's HTTP listener binds **only** to `127.0.0.1` — never `0.0.0.0` or any non-loopback address. There is no auth on these endpoints; loopback-only binding is the entire security boundary.
-- v1 event/rule surface is fixed to: `spawn_actor`, `plague`, `disaster` (events) and `time_scale`, `growth_rate` (rules). Nothing else ships in this plan.
+- v1 event/rule surface is fixed to: `spawn_actor`, `plague`, `disaster` (events) and `time_scale` (rules). Nothing else ships in this plan. (`growth_rate` was originally planned but dropped during Task 17 — no global growth lever exists in the game; see `findings-worldbox-internals.md`.)
 - MCP server registered at **project scope** (`.mcp.json` in this repo), not user/global scope.
 - Node ≥20 required (native `fetch`, `AbortController`).
 - No CI automation for the mod or for verifying in-game visual effects — those are manual, documented checklists (see Task 18). Only the MCP server's translation logic gets automated tests.
@@ -1591,22 +1591,28 @@ git commit -m "feat: implement disaster (meteor) event"
 
 ---
 
-## Task 17: Research + implement `POST /rules` — `time_scale` and `growth_rate`
+## Task 17: Research + implement `POST /rules` — `time_scale` (growth_rate deferred)
+
+**⚠️ Scope correction (2026-08-10):** the controller's investigation (via `ilspycmd` against
+`Assembly-CSharp-Publicized.dll`) found `time_scale` is a simple settable field, but found **no**
+global population-growth-rate multiplier anywhere in the game — `Config`, `Subspecies`, and
+`Actor.canBreed()` were all checked and ruled out; growth appears to be governed by decentralized
+per-actor AI behaviour-tree logic with no single dial to turn. Full findings in
+`docs/superpowers/plans/findings-worldbox-internals.md` under `## rules.growth_rate — NOT FOUND, needs a decision`.
+The user chose to ship v1 without `growth_rate` rather than sink further investigation time into the AI
+behaviour system. This task now implements `time_scale` only; `growth_rate` stays permanently
+unimplemented for v1 (`Capabilities` keeps reporting `rules.growth_rate: false`, and `RulesHook`
+returns a clear "not implemented" reason rather than a generic "unknown param" for that specific value).
 
 **Files:**
 - Create: `mod/WorldBoxAgentBridge/Code/Hooks/RulesHook.cs`
 - Modify: `mod/WorldBoxAgentBridge/Code/Main.cs`
-- Modify: `docs/superpowers/plans/findings-worldbox-internals.md`
 
 **Interfaces:**
 - Consumes: `BridgeCommand`, `Capabilities`
-- Produces: `RulesHook.Handle(BridgeCommand command, string param, double value)` — dispatched for `case "rules"`. Both rules go in one task/file since they're mechanically identical (set a numeric field the game already exposes as a difficulty/settings slider) — a reviewer would review them as one unit.
+- Produces: `RulesHook.Handle(BridgeCommand command, string param, double value)` — dispatched for `case "rules"`.
 
-- [ ] **Step 1: Investigate — find both settings fields**
-
-Search the decompiled `Assembly-CSharp-Publicized.dll` for `"TimeScale"` / `"Speed"` for the simulation speed control, and `"Growth"` / `"Reproduction"` for the population growth rate. Both are very likely simple static or singleton-instance fields already read by the game's existing settings/difficulty UI sliders — find what that UI writes to and record the exact class + field/property name and its valid range under `## rules.time_scale` and `## rules.growth_rate` in the findings file.
-
-- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Code/Hooks/RulesHook.cs`**
+- [ ] **Step 1: Create `mod/WorldBoxAgentBridge/Code/Hooks/RulesHook.cs`**
 
 ```csharp
 namespace WorldBoxAgentBridge.Hooks
@@ -1618,11 +1624,18 @@ namespace WorldBoxAgentBridge.Hooks
             switch (param)
             {
                 case "time_scale":
-                    // TODO(fill from Step 1 findings): <ClassName>.<TimeScaleField> = (float)value;
+                    if (Config.time_scale_asset == null)
+                    {
+                        command.StatusCode = 400;
+                        command.ResultJson = "{\"ok\":false,\"reason\":\"no world loaded yet\"}";
+                        return;
+                    }
+                    Config.time_scale_asset.multiplier = (float)value;
                     break;
                 case "growth_rate":
-                    // TODO(fill from Step 1 findings): <ClassName>.<GrowthRateField> = (float)value;
-                    break;
+                    command.StatusCode = 501;
+                    command.ResultJson = "{\"ok\":false,\"reason\":\"growth_rate not implemented in this version\"}";
+                    return;
                 default:
                     command.StatusCode = 400;
                     command.ResultJson = "{\"ok\":false,\"reason\":\"unknown rule param\"}";
@@ -1636,7 +1649,7 @@ namespace WorldBoxAgentBridge.Hooks
 }
 ```
 
-- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Code/Main.cs`** — replace the `"rules"` case
+- [ ] **Step 2: Modify `mod/WorldBoxAgentBridge/Code/Main.cs`** — replace the `"rules"` case
 
 ```csharp
                 case "rules":
@@ -1649,22 +1662,26 @@ namespace WorldBoxAgentBridge.Hooks
                 }
 ```
 
-Add `Capabilities.MarkLoaded("rules.time_scale", true);` and `Capabilities.MarkLoaded("rules.growth_rate", true);` to `Awake()`.
+Add `Capabilities.MarkLoaded("rules.time_scale", true);` to `Awake()`. Do **not** mark `rules.growth_rate`
+as loaded — it stays `false` (the default from Task 12), honestly reflecting that it isn't implemented.
 
-- [ ] **Step 4: Typecheck, deploy, verify over curl**
+- [ ] **Step 3: Typecheck, deploy, verify over curl**
 
 Run: `cd mod/devcheck && dotnet build` — confirm no errors. Sync `Code/` and ask the user to relaunch WorldBox.
 Run: `curl -s -X POST http://127.0.0.1:8765/rules -d '{"param":"time_scale","value":3}'`
 Expected: `{"ok":true}` and the game visibly speeds up.
 Run: `curl -s -X POST http://127.0.0.1:8765/rules -d '{"param":"growth_rate","value":2}'`
-Expected: `{"ok":true}` and population growth visibly accelerates over the next several ticks.
+Expected: `501 {"ok":false,"reason":"growth_rate not implemented in this version"}` — this is the correct,
+intended response, not a bug.
+Run: `curl -s http://127.0.0.1:8765/capabilities`
+Expected: `rules.time_scale: true`, `rules.growth_rate: false`.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
 cd /Users/saulpark/github/worldbox-mcp
-git add mod/WorldBoxAgentBridge/Code/Hooks/RulesHook.cs mod/WorldBoxAgentBridge/Code/Main.cs docs/superpowers/plans/findings-worldbox-internals.md
-git commit -m "feat: implement time_scale and growth_rate rules"
+git add mod/WorldBoxAgentBridge/Code/Hooks/RulesHook.cs mod/WorldBoxAgentBridge/Code/Main.cs
+git commit -m "feat: implement time_scale rule (growth_rate deferred, no global lever found)"
 ```
 
 ---
