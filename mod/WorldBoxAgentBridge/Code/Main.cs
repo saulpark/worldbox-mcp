@@ -16,6 +16,7 @@ namespace WorldBoxAgentBridge
             Capabilities.MarkLoaded("event.spawn_actor", true);
             Capabilities.MarkLoaded("event.plague", true);
             Capabilities.MarkLoaded("event.disaster", true);
+            Capabilities.MarkLoaded("rules.time_scale", true);
             Debug.Log("[WorldBoxAgentBridge] listening on 127.0.0.1:8765");
         }
 
@@ -57,6 +58,14 @@ namespace WorldBoxAgentBridge
                             command.ResultJson = "{\"ok\":false,\"reason\":\"event type not implemented yet\"}";
                             break;
                     }
+                    break;
+                }
+                case "rules":
+                {
+                    var body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                    var param = body.Value<string>("param");
+                    var value = body.Value<double>("value");
+                    Hooks.RulesHook.Handle(command, param, value);
                     break;
                 }
                 default:
