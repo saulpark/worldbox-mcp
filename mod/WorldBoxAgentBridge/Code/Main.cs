@@ -22,8 +22,17 @@ namespace WorldBoxAgentBridge
 
         private void Dispatch(BridgeCommand command)
         {
-            command.StatusCode = 501;
-            command.ResultJson = "{\"ok\":false,\"reason\":\"not implemented yet\"}";
+            switch (command.Kind)
+            {
+                case "capabilities":
+                    command.StatusCode = 200;
+                    command.ResultJson = Capabilities.ToJson();
+                    break;
+                default:
+                    command.StatusCode = 501;
+                    command.ResultJson = "{\"ok\":false,\"reason\":\"not implemented yet\"}";
+                    break;
+            }
         }
 
         private void OnDestroy()
