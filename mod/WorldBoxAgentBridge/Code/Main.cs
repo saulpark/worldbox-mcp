@@ -13,6 +13,7 @@ namespace WorldBoxAgentBridge
             _server = new HttpServer();
             _server.Start(8765);
             Capabilities.MarkLoaded("state", true);
+            Capabilities.MarkLoaded("event.spawn_actor", true);
             Debug.Log("[WorldBoxAgentBridge] listening on 127.0.0.1:8765");
         }
 
@@ -32,6 +33,24 @@ namespace WorldBoxAgentBridge
                 case "state":
                     Hooks.StateHook.Handle(command);
                     break;
+                case "event":
+                {
+                    var body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                    var type = body.Value<string>("type");
+                    var target = body.Value<string>("target");
+                    var race = body.Value<string>("race");
+                    switch (type)
+                    {
+                        case "spawn_actor":
+                            Hooks.SpawnActorHook.Handle(command, target, race);
+                            break;
+                        default:
+                            command.StatusCode = 501;
+                            command.ResultJson = "{\"ok\":false,\"reason\":\"event type not implemented yet\"}";
+                            break;
+                    }
+                    break;
+                }
                 default:
                     command.StatusCode = 501;
                     command.ResultJson = "{\"ok\":false,\"reason\":\"not implemented yet\"}";
