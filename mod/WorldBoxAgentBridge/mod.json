@@ -1,0 +1,7 @@
+{
+  "name": "WorldBoxAgentBridge",
+  "author": "saulpark",
+  "version": "0.1.0",
+  "description": "Local HTTP bridge for Claude to read and control a running WorldBox game.",
+  "GUID": "WorldBoxAgentBridge.mod"
+}

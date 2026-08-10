@@ -13,7 +13,7 @@
 - On-demand interaction only — no autonomous/background loop that acts without an explicit instruction in the current turn.
 - No camera/UI control in this plan (out of scope per the approved spec).
 - The mod's HTTP listener binds **only** to `127.0.0.1` — never `0.0.0.0` or any non-loopback address. There is no auth on these endpoints; loopback-only binding is the entire security boundary.
-- v1 event/rule surface is fixed to: `spawn_actor`, `plague`, `disaster` (events) and `time_scale`, `growth_rate` (rules). Nothing else ships in this plan.
+- v1 event/rule surface is fixed to: `spawn_actor`, `plague`, `disaster` (events) and `time_scale` (rules). Nothing else ships in this plan. (`growth_rate` was originally planned but dropped during Task 17 — no global growth lever exists in the game; see `findings-worldbox-internals.md`.)
 - MCP server registered at **project scope** (`.mcp.json` in this repo), not user/global scope.
 - Node ≥20 required (native `fetch`, `AbortController`).
 - No CI automation for the mod or for verifying in-game visual effects — those are manual, documented checklists (see Task 18). Only the MCP server's translation logic gets automated tests.
@@ -807,68 +807,55 @@ git commit -m "chore: register worldbox MCP server at project scope"
 
 ## Task 10: WorldBox mod project skeleton
 
+**⚠️ Architecture correction (2026-08-10):** the original version of this task assumed NML mods are built with `dotnet build` into a DLL, like a BepInEx plugin. That was wrong — verified by inspecting two real NML mods already installed on this machine
+(`~/Library/Application Support/Steam/steamapps/common/WorldBox/Mods/RULERBOX_MOD` and `.../MARKAMI_5286_ECONOMYBOX`). The real mechanism:
+
+- A mod is a folder under WorldBox's `Mods/` directory containing `mod.json` at its root and raw `.cs` source files under a `Code/` subfolder. **No build step, no DLL to hand-produce.**
+- NeoModLoader bundles Roslyn (`Microsoft.CodeAnalysis.CSharp.dll`, confirmed at `.../StreamingAssets/mods/NML/Assemblies/`) and compiles every mod's `Code/` folder itself when the game launches, caching output at `.../StreamingAssets/mods/NML/CompiledMods/<mod-folder-name>.dll`.
+- The entry point is a `MonoBehaviour`-derived class tagged with the `[NCMS.ModEntry]` attribute (from `NeoModLoader.dll`, which still implements the older `NCMS` namespace for compatibility) — not a custom `Init()` method. Setup goes in Unity's own `Awake()`/`Start()`.
+- `mod.json`'s real fields, taken verbatim from both installed mods: `name`, `author`, `version`, `description`, `iconPath`, `GUID` (capital GUID as the key). No `EntryMethod` field exists.
+- NML also ships a **publicized** copy of the game assembly — `.../StreamingAssets/mods/NML/Assembly-CSharp-Publicized.dll` — with private members made public. Decompile *that* file (not the plain `Assembly-CSharp.dll` under `Data/Managed/`) in Tasks 13–17; it's what real mods compile against, and its public surface usually means a direct method call/field access is enough, without needing a Harmony patch (though `0Harmony.dll` is available in the same `Assemblies/` folder if a task genuinely needs to intercept behavior rather than just call it).
+- WorldBox's Unity player log lives at `~/Library/Logs/mkarpenko/WorldBox/Player.log` — this is where NML reports mod load/compile errors, and where this mod's own `Debug.Log` lines land. Every "verify" step in Tasks 10–17 checks this file.
+
+Because deployment no longer needs a build step, this task also adds a small **devcheck** project — a `.csproj` that references the real assemblies purely so `dotnet build` can typecheck the mod's `.cs` files locally before copying them into the live game. It is never itself deployed; NML only ever sees the `Code/` folder and `mod.json`.
+
 **Files:**
-- Create: `mod/WorldBoxAgentBridge/WorldBoxAgentBridge.csproj`
 - Create: `mod/WorldBoxAgentBridge/mod.json`
-- Create: `mod/WorldBoxAgentBridge/Mod.cs`
+- Create: `mod/WorldBoxAgentBridge/Code/Main.cs`
+- Create: `mod/devcheck/WorldBoxAgentBridge.Devcheck.csproj`
 
 **Interfaces:**
-- Produces: `WorldBoxAgentBridge.WorldBoxMod` class (namespace `WorldBoxAgentBridge`) with `init()`/`Update()`/`OnDestroy()` — the entry point later tasks add behavior to.
-
-**Before Step 1:** install NeoModLoader per its README (https://github.com/WorldBoxOpenMods/ModLoader) and locate a sample/template mod from that repo or its GitBook (worldboxopenmods.gitbook.io). The `mod.json` shape below is a best-effort based on NML's documented manifest fields — **diff it against the official sample before the first build**; if a field name differs, fix it here, not silently at build time.
+- Produces: `WorldBoxAgentBridge.Main` class (namespace `WorldBoxAgentBridge`, tagged `[NCMS.ModEntry]`) with `Awake()`/`Update()`/`OnDestroy()` — the entry point later tasks add behavior to.
 
 - [ ] **Step 1: Create `mod/WorldBoxAgentBridge/mod.json`**
 
 ```json
 {
-  "Guid": "com.saulpark.worldboxagentbridge",
-  "Name": "WorldBoxAgentBridge",
-  "Version": "0.1.0",
-  "EntryMethod": "WorldBoxAgentBridge.WorldBoxMod.Init"
+  "name": "WorldBoxAgentBridge",
+  "author": "saulpark",
+  "version": "0.1.0",
+  "description": "Local HTTP bridge for Claude to read and control a running WorldBox game.",
+  "GUID": "WorldBoxAgentBridge.mod"
 }
 ```
 
-- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/WorldBoxAgentBridge.csproj`**
-
-References `Assembly-CSharp.dll` and `UnityEngine.CoreModule.dll` from the local WorldBox install. Confirmed on this machine at:
-`/Users/saulpark/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/Managed/`
-(If building on a different machine, re-locate these two files under that machine's WorldBox install first — the path above is Mac/Steam-specific.)
-
-```xml
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net472</TargetFramework>
-    <AssemblyName>WorldBoxAgentBridge</AssemblyName>
-    <LangVersion>latest</LangVersion>
-  </PropertyGroup>
-  <ItemGroup>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>/Users/saulpark/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/Managed/Assembly-CSharp.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.CoreModule">
-      <HintPath>/Users/saulpark/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/Managed/UnityEngine.CoreModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-  </ItemGroup>
-</Project>
-```
-
-- [ ] **Step 3: Create `mod/WorldBoxAgentBridge/Mod.cs`**
+- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Code/Main.cs`**
 
 ```csharp
+using NCMS;
 using UnityEngine;
 
 namespace WorldBoxAgentBridge
 {
-    public class WorldBoxMod : MonoBehaviour
+    [ModEntry]
+    public class Main : MonoBehaviour
     {
-        public void Init()
+        private void Awake()
         {
-            Debug.Log("[WorldBoxAgentBridge] init");
+            Debug.Log("[WorldBoxAgentBridge] awake");
         }
 
-        public void Update()
+        private void Update()
         {
         }
 
@@ -879,20 +866,76 @@ namespace WorldBoxAgentBridge
 }
 ```
 
-- [ ] **Step 4: Build**
+- [ ] **Step 3: Create `mod/devcheck/WorldBoxAgentBridge.Devcheck.csproj`**
 
-Run: `cd mod/WorldBoxAgentBridge && dotnet build`
-Expected: build succeeds, `bin/Debug/net472/WorldBoxAgentBridge.dll` produced
+Local-only typecheck harness. Not deployed to the game — references the real assemblies found on this machine at
+`~/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/StreamingAssets/mods/NML/` (for `Assembly-CSharp-Publicized.dll` and `NeoModLoader.dll`) and `.../NML/Assemblies/` (for `0Harmony.dll`), plus `UnityEngine.CoreModule.dll` from `.../Data/Managed/`.
 
-- [ ] **Step 5: Install and verify it loads**
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>WorldBoxAgentBridge.Devcheck</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../WorldBoxAgentBridge/Code/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp-Publicized">
+      <HintPath>/Users/saulpark/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/StreamingAssets/mods/NML/Assembly-CSharp-Publicized.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="NeoModLoader">
+      <HintPath>/Users/saulpark/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/StreamingAssets/mods/NeoModLoader.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>/Users/saulpark/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/StreamingAssets/mods/NML/Assemblies/0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>/Users/saulpark/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/Managed/UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>/Users/saulpark/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/Managed/Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
+```
 
-Copy the built DLL and `mod.json` into WorldBox's Mods folder per NML's install instructions. Launch WorldBox, check NML's mod list in-game (or its log file) for `WorldBoxAgentBridge` loaded without errors.
+**Why Newtonsoft, not `System.Text.Json`:** a deployed mod is raw `.cs` source with no build file and no NuGet restore step — NML's Roslyn compiler can only reference assemblies already loaded by the game. Confirmed `System.Text.Json.dll` is **not** present anywhere in this WorldBox install; `Newtonsoft.Json.dll` **is** (`Data/Managed/Newtonsoft.Json.dll` — the game itself uses it, e.g. for save files), so that's the JSON library Tasks 14 and 17 use for parsing request bodies.
+
+- [ ] **Step 4: Typecheck locally**
+
+Run: `cd mod/devcheck && dotnet build`
+Expected: build succeeds against `mod/WorldBoxAgentBridge/Code/Main.cs` with no errors. This confirms the code is at least syntactically/referentially valid before it ever touches the live game — it does **not** confirm NML will load it (only the game's own Roslyn compile + `[ModEntry]` discovery can confirm that).
+
+- [ ] **Step 5: Deploy and verify it loads**
+
+```bash
+DEST="$HOME/Library/Application Support/Steam/steamapps/common/WorldBox/Mods/WorldBoxAgentBridge"
+mkdir -p "$DEST/Code"
+cp -R mod/WorldBoxAgentBridge/Code/. "$DEST/Code/"
+cp mod/WorldBoxAgentBridge/mod.json "$DEST/mod.json"
+```
+
+**This step needs the human to launch WorldBox** (a GUI Steam game — nothing in this toolchain can launch and drive its window). Ask the user to start WorldBox now and leave it running. Once it's up, check the log:
+
+```bash
+tail -100 "$HOME/Library/Logs/mkarpenko/WorldBox/Player.log" | grep -i "WorldBoxAgentBridge\|error"
+```
+
+Expected: a `[WorldBoxAgentBridge] awake` line and no compile/load errors mentioning `WorldBoxAgentBridge`.
 
 - [ ] **Step 6: Commit**
 
 ```bash
 cd /Users/saulpark/github/worldbox-mcp
-git add mod/WorldBoxAgentBridge/WorldBoxAgentBridge.csproj mod/WorldBoxAgentBridge/mod.json mod/WorldBoxAgentBridge/Mod.cs
+git add mod/WorldBoxAgentBridge/mod.json mod/WorldBoxAgentBridge/Code/Main.cs mod/devcheck/WorldBoxAgentBridge.Devcheck.csproj
 git commit -m "chore: scaffold WorldBoxAgentBridge NML mod skeleton"
 ```
 
@@ -901,14 +944,14 @@ git commit -m "chore: scaffold WorldBoxAgentBridge NML mod skeleton"
 ## Task 11: Thread-safe command queue + HTTP listener + `/health`
 
 **Files:**
-- Create: `mod/WorldBoxAgentBridge/CommandQueue.cs`
-- Create: `mod/WorldBoxAgentBridge/HttpServer.cs`
-- Modify: `mod/WorldBoxAgentBridge/Mod.cs`
+- Create: `mod/WorldBoxAgentBridge/Code/CommandQueue.cs`
+- Create: `mod/WorldBoxAgentBridge/Code/HttpServer.cs`
+- Modify: `mod/WorldBoxAgentBridge/Code/Main.cs`
 
 **Interfaces:**
 - Produces: `BridgeCommand` (fields: `Kind`, `Body`, `ResultJson`, `StatusCode`, `Done`), `CommandQueue.Enqueue(BridgeCommand)`, `CommandQueue.DrainOnMainThread(Action<BridgeCommand>)`, `HttpServer.Start(int port)` / `Stop()` — used by Task 12 onward (all `/state`, `/event`, `/rules` handlers dispatch through `CommandQueue`).
 
-- [ ] **Step 1: Create `mod/WorldBoxAgentBridge/CommandQueue.cs`**
+- [ ] **Step 1: Create `mod/WorldBoxAgentBridge/Code/CommandQueue.cs`**
 
 ```csharp
 using System;
@@ -959,7 +1002,7 @@ namespace WorldBoxAgentBridge
 }
 ```
 
-- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/HttpServer.cs`**
+- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Code/HttpServer.cs`**
 
 ```csharp
 using System;
@@ -967,6 +1010,7 @@ using System.IO;
 using System.Net;
 using System.Text;
 using System.Threading;
+using UnityEngine;
 
 namespace WorldBoxAgentBridge
 {
@@ -1005,7 +1049,17 @@ namespace WorldBoxAgentBridge
                     if (!_running) return;
                     continue;
                 }
-                HandleRequest(ctx);
+
+                try
+                {
+                    HandleRequest(ctx);
+                }
+                catch (Exception ex)
+                {
+                    // Without this, an exception here would silently kill the
+                    // background listener thread and take the whole bridge down.
+                    Debug.LogError("[WorldBoxAgentBridge] HandleRequest threw: " + ex);
+                }
             }
         }
 
@@ -1069,25 +1123,27 @@ namespace WorldBoxAgentBridge
 }
 ```
 
-- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Mod.cs`**
+- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Code/Main.cs`**
 
 ```csharp
+using NCMS;
 using UnityEngine;
 
 namespace WorldBoxAgentBridge
 {
-    public class WorldBoxMod : MonoBehaviour
+    [ModEntry]
+    public class Main : MonoBehaviour
     {
         private HttpServer _server;
 
-        public void Init()
+        private void Awake()
         {
             _server = new HttpServer();
             _server.Start(8765);
             Debug.Log("[WorldBoxAgentBridge] listening on 127.0.0.1:8765");
         }
 
-        public void Update()
+        private void Update()
         {
             CommandQueue.DrainOnMainThread(Dispatch);
         }
@@ -1106,24 +1162,34 @@ namespace WorldBoxAgentBridge
 }
 ```
 
-- [ ] **Step 4: Build and reinstall**
+- [ ] **Step 4: Typecheck locally, then deploy**
 
-Run: `cd mod/WorldBoxAgentBridge && dotnet build`
-Copy the new DLL into WorldBox's Mods folder (same as Task 10 Step 5).
+Run: `cd mod/devcheck && dotnet build` — confirm no errors.
+
+Then sync the updated `Code/` folder into the live game (same target as Task 10 Step 5):
+
+```bash
+DEST="$HOME/Library/Application Support/Steam/steamapps/common/WorldBox/Mods/WorldBoxAgentBridge"
+cp -R mod/WorldBoxAgentBridge/Code/. "$DEST/Code/"
+```
+
+Ask the user to quit and relaunch WorldBox so NML recompiles the mod (it compiles once at startup, not on file change).
 
 - [ ] **Step 5: Verify `/health` over curl with the game running**
 
-Launch WorldBox with the mod loaded, then run: `curl -s http://127.0.0.1:8765/health`
+With WorldBox running (ask the user to confirm it's up), run: `curl -s http://127.0.0.1:8765/health`
 Expected: `{"ok":true}`
 
 Also run: `curl -s http://127.0.0.1:8765/state`
 Expected: `{"ok":false,"reason":"not implemented yet"}` (confirms the queue/dispatch/thread-hop path works end to end before any game-specific logic exists)
 
+If curl can't connect, check `tail -100 "$HOME/Library/Logs/mkarpenko/WorldBox/Player.log"` for a Roslyn compile error before assuming the HTTP code itself is wrong.
+
 - [ ] **Step 6: Commit**
 
 ```bash
 cd /Users/saulpark/github/worldbox-mcp
-git add mod/WorldBoxAgentBridge/CommandQueue.cs mod/WorldBoxAgentBridge/HttpServer.cs mod/WorldBoxAgentBridge/Mod.cs
+git add mod/WorldBoxAgentBridge/Code/CommandQueue.cs mod/WorldBoxAgentBridge/Code/HttpServer.cs mod/WorldBoxAgentBridge/Code/Main.cs
 git commit -m "feat: add thread-safe command queue and local HTTP listener to mod"
 ```
 
@@ -1132,14 +1198,14 @@ git commit -m "feat: add thread-safe command queue and local HTTP listener to mo
 ## Task 12: Capabilities registry + `/capabilities` endpoint
 
 **Files:**
-- Create: `mod/WorldBoxAgentBridge/Capabilities.cs`
-- Modify: `mod/WorldBoxAgentBridge/Mod.cs`
+- Create: `mod/WorldBoxAgentBridge/Code/Capabilities.cs`
+- Modify: `mod/WorldBoxAgentBridge/Code/Main.cs`
 
 **Interfaces:**
 - Consumes: `BridgeCommand`, `CommandQueue` (Task 11)
-- Produces: `Capabilities.MarkLoaded(string name, bool loaded)`, `Capabilities.ToJson()` — every hook task from 13 onward calls `MarkLoaded` for its own capability name at `Init()` time.
+- Produces: `Capabilities.MarkLoaded(string name, bool loaded)`, `Capabilities.ToJson()` — every hook task from 13 onward calls `MarkLoaded` for its own capability name at `Awake()` time.
 
-- [ ] **Step 1: Create `mod/WorldBoxAgentBridge/Capabilities.cs`**
+- [ ] **Step 1: Create `mod/WorldBoxAgentBridge/Code/Capabilities.cs`**
 
 ```csharp
 using System.Collections.Generic;
@@ -1181,7 +1247,7 @@ namespace WorldBoxAgentBridge
 }
 ```
 
-- [ ] **Step 2: Modify `mod/WorldBoxAgentBridge/Mod.cs`** — replace the `Dispatch` method
+- [ ] **Step 2: Modify `mod/WorldBoxAgentBridge/Code/Main.cs`** — replace the `Dispatch` method
 
 ```csharp
         private void Dispatch(BridgeCommand command)
@@ -1200,9 +1266,9 @@ namespace WorldBoxAgentBridge
         }
 ```
 
-- [ ] **Step 3: Build, reinstall, verify over curl**
+- [ ] **Step 3: Typecheck, deploy, verify over curl**
 
-Run: `cd mod/WorldBoxAgentBridge && dotnet build`, reinstall the DLL, relaunch WorldBox.
+Run: `cd mod/devcheck && dotnet build` — confirm no errors. Then sync and ask the user to relaunch WorldBox (same as Task 11 Step 4).
 Run: `curl -s http://127.0.0.1:8765/capabilities`
 Expected: `{"capabilities":[{"name":"state","loaded":false},{"name":"event.spawn_actor","loaded":false},{"name":"event.plague","loaded":false},{"name":"event.disaster","loaded":false},{"name":"rules.time_scale","loaded":false},{"name":"rules.growth_rate","loaded":false}]}`
 
@@ -1210,7 +1276,7 @@ Expected: `{"capabilities":[{"name":"state","loaded":false},{"name":"event.spawn
 
 ```bash
 cd /Users/saulpark/github/worldbox-mcp
-git add mod/WorldBoxAgentBridge/Capabilities.cs mod/WorldBoxAgentBridge/Mod.cs
+git add mod/WorldBoxAgentBridge/Code/Capabilities.cs mod/WorldBoxAgentBridge/Code/Main.cs
 git commit -m "feat: add capabilities registry and /capabilities endpoint"
 ```
 
@@ -1219,17 +1285,17 @@ git commit -m "feat: add capabilities registry and /capabilities endpoint"
 ## Task 13: Research + implement `/state`
 
 **Files:**
-- Create: `mod/WorldBoxAgentBridge/Hooks/StateHook.cs`
-- Modify: `mod/WorldBoxAgentBridge/Mod.cs`
+- Create: `mod/WorldBoxAgentBridge/Code/Hooks/StateHook.cs`
+- Modify: `mod/WorldBoxAgentBridge/Code/Main.cs`
 - Create: `docs/superpowers/plans/findings-worldbox-internals.md` (append to this file in every subsequent research task too — it's the running record of what Steps 1 found)
 
 **Interfaces:**
 - Consumes: `BridgeCommand`, `Capabilities` (Tasks 11–12)
-- Produces: `StateHook.Handle(BridgeCommand command)` — called from `Mod.Dispatch` for `case "state"`.
+- Produces: `StateHook.Handle(BridgeCommand command)` — called from `Main.Dispatch` for `case "state"`.
 
 - [ ] **Step 1: Investigate — find the kingdom/world-state classes**
 
-Locate `Assembly-CSharp.dll` in the local WorldBox install (see Task 10's path note) and open it in a .NET decompiler (ILSpy or dnSpy — both free). Search (Ctrl+Shift+T in ILSpy / Ctrl+Shift+K in dnSpy) for these string fragments, which the WorldBox community wiki and workshop mods reference as user-visible concepts, to locate the backing classes:
+Decompile `Assembly-CSharp-Publicized.dll` (not the plain one under `Data/Managed/` — see Task 10's correction note; the publicized copy lives at `~/Library/Application Support/Steam/steamapps/common/WorldBox/worldbox.app/Contents/Resources/Data/StreamingAssets/mods/NML/Assembly-CSharp-Publicized.dll` and has the private members made public, matching what real mods compile against) in a .NET decompiler (ILSpy or dnSpy — both free; `ilspycmd` is a CLI option if a GUI isn't available: `dotnet tool install -g ilspycmd`). Search (Ctrl+Shift+T in ILSpy / Ctrl+Shift+K in dnSpy, or `ilspycmd -t <TypeName>` on the CLI) for these string fragments, which the WorldBox community wiki and workshop mods reference as user-visible concepts, to locate the backing classes:
   - `"Kingdom"` — find the class that represents a kingdom and holds a `List<>`/array of live kingdoms (likely a singleton manager). Note its exact class name, the field/property that exposes the live list, and the fields on a kingdom instance for name, race, population, at-war status.
   - `"Population"` or `"population"` — cross-reference against what you found above.
   - A world/tick manager — search `"Tick"` or `"WorldTime"` to find whatever exposes the current simulation tick.
@@ -1247,7 +1313,7 @@ Record what you find in `docs/superpowers/plans/findings-worldbox-internals.md`:
 - Active disasters: <ClassName>.<field/method>
 ```
 
-- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Hooks/StateHook.cs`**
+- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Code/Hooks/StateHook.cs`**
 
 Use the class/member names recorded in Step 1 in place of the bracketed placeholders below — this is the one place in the plan where the exact identifiers are filled in from investigation output rather than pre-written, per the note at the top of this document.
 
@@ -1287,9 +1353,9 @@ namespace WorldBoxAgentBridge.Hooks
 }
 ```
 
-- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Mod.cs`**
+- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Code/Main.cs`**
 
-Add `Capabilities.MarkLoaded("state", true);` to `Init()`, and in `Dispatch`, replace the `default` fallthrough for `"state"` with:
+Add `Capabilities.MarkLoaded("state", true);` to `Awake()`, and in `Dispatch`, replace the `default` fallthrough for `"state"` with:
 
 ```csharp
                 case "state":
@@ -1297,17 +1363,17 @@ Add `Capabilities.MarkLoaded("state", true);` to `Init()`, and in `Dispatch`, re
                     break;
 ```
 
-- [ ] **Step 4: Build, reinstall, verify over curl with a game in progress**
+- [ ] **Step 4: Typecheck, deploy, verify over curl with a game in progress**
 
-Run: `cd mod/WorldBoxAgentBridge && dotnet build`, reinstall, relaunch WorldBox with at least one kingdom present in the loaded world.
+Run: `cd mod/devcheck && dotnet build` — confirm no errors. Sync `Code/` to the live game and ask the user to relaunch WorldBox with at least one kingdom present in the loaded world (same deploy pattern as Task 11 Step 4 — this task cannot create a world or kingdoms itself; that needs the user's hands on the actual game).
 Run: `curl -s http://127.0.0.1:8765/state`
-Expected: JSON with at least one entry in `kingdoms` matching what's visible in-game, a nonzero `tick`. If the findings from Step 1 don't pan out (wrong field, wrong type), that's expected iteration — fix the hook, rebuild, retest, don't move on until the output matches the real game state.
+Expected: JSON with at least one entry in `kingdoms` matching what's visible in-game, a nonzero `tick`. If the findings from Step 1 don't pan out (wrong field, wrong type), that's expected iteration — fix the hook, retypecheck, redeploy, retest, don't move on until the output matches the real game state. If curl fails outright, check `tail -100 "$HOME/Library/Logs/mkarpenko/WorldBox/Player.log"` for a compile error first.
 
 - [ ] **Step 5: Commit**
 
 ```bash
 cd /Users/saulpark/github/worldbox-mcp
-git add mod/WorldBoxAgentBridge/Hooks/StateHook.cs mod/WorldBoxAgentBridge/Mod.cs docs/superpowers/plans/findings-worldbox-internals.md
+git add mod/WorldBoxAgentBridge/Code/Hooks/StateHook.cs mod/WorldBoxAgentBridge/Code/Main.cs docs/superpowers/plans/findings-worldbox-internals.md
 git commit -m "feat: implement /state by hooking WorldBox's kingdom manager"
 ```
 
@@ -1316,8 +1382,8 @@ git commit -m "feat: implement /state by hooking WorldBox's kingdom manager"
 ## Task 14: Research + implement `POST /event` — `spawn_actor`
 
 **Files:**
-- Create: `mod/WorldBoxAgentBridge/Hooks/SpawnActorHook.cs`
-- Modify: `mod/WorldBoxAgentBridge/Mod.cs`
+- Create: `mod/WorldBoxAgentBridge/Code/Hooks/SpawnActorHook.cs`
+- Modify: `mod/WorldBoxAgentBridge/Code/Main.cs`
 - Modify: `docs/superpowers/plans/findings-worldbox-internals.md`
 
 **Interfaces:**
@@ -1326,9 +1392,9 @@ git commit -m "feat: implement /state by hooking WorldBox's kingdom manager"
 
 - [ ] **Step 1: Investigate — find actor spawning**
 
-In the same decompiler session, search for `"Spawn"` and the race names visible in-game (e.g. `"Orc"`, `"Human"`). Look for a manager method that takes a race/tile position and creates a new actor — this is very likely a `Postfix`/direct-call target already used internally by the game's own "spawn tool" UI action, so tracing what that UI button calls (search for the tool/button's `OnClick`-style method) is the fastest path in. Record the class, method signature, and how a target location/kingdom is expressed (tile coordinates vs. kingdom object) in `docs/superpowers/plans/findings-worldbox-internals.md` under a new `## event.spawn_actor` heading.
+In the same decompiler session (against `Assembly-CSharp-Publicized.dll`, per Task 10/13), search for `"Spawn"` and the race names visible in-game (e.g. `"Orc"`, `"Human"`). Look for a manager method that takes a race/tile position and creates a new actor — since the assembly is publicized, this is very likely callable directly (no Harmony patch needed) once you find it. Tracing what the game's own "spawn tool" UI button calls (search for the tool/button's `OnClick`-style method) is the fastest path in. Record the class, method signature, and how a target location/kingdom is expressed (tile coordinates vs. kingdom object) in `docs/superpowers/plans/findings-worldbox-internals.md` under a new `## event.spawn_actor` heading.
 
-- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Hooks/SpawnActorHook.cs`**
+- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Code/Hooks/SpawnActorHook.cs`**
 
 ```csharp
 namespace WorldBoxAgentBridge.Hooks
@@ -1357,18 +1423,17 @@ namespace WorldBoxAgentBridge.Hooks
 }
 ```
 
-- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Mod.cs`**
+- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Code/Main.cs`**
 
-Add a minimal JSON body parser call (reuse `System.Text.Json` — available on `net472` via the `System.Text.Json` NuGet package; add `<PackageReference Include="System.Text.Json" Version="8.0.4" />` to the `.csproj` if not already present) and route `"event"` by parsed `type`:
+Parse the JSON body with `Newtonsoft.Json` (see Task 10's correction note — this is the JSON library actually bundled with the game; `System.Text.Json` is not available to a deployed mod) and route `"event"` by parsed `type`:
 
 ```csharp
                 case "event":
                 {
-                    using var doc = System.Text.Json.JsonDocument.Parse(command.Body);
-                    var root = doc.RootElement;
-                    var type = root.GetProperty("type").GetString();
-                    var target = root.GetProperty("target").GetString();
-                    var race = root.TryGetProperty("race", out var raceEl) ? raceEl.GetString() : null;
+                    var body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                    var type = body.Value<string>("type");
+                    var target = body.Value<string>("target");
+                    var race = body.Value<string>("race");
                     switch (type)
                     {
                         case "spawn_actor":
@@ -1383,11 +1448,11 @@ Add a minimal JSON body parser call (reuse `System.Text.Json` — available on `
                 }
 ```
 
-Add `Capabilities.MarkLoaded("event.spawn_actor", true);` to `Init()`.
+Add `Capabilities.MarkLoaded("event.spawn_actor", true);` to `Awake()`.
 
-- [ ] **Step 4: Build, reinstall, verify over curl with a game in progress**
+- [ ] **Step 4: Typecheck, deploy, verify over curl with a game in progress**
 
-Run: `cd mod/WorldBoxAgentBridge && dotnet build`, reinstall, relaunch.
+Run: `cd mod/devcheck && dotnet build` — confirm no errors. Sync `Code/` and ask the user to relaunch WorldBox with a kingdom to target.
 Run: `curl -s -X POST http://127.0.0.1:8765/event -d '{"type":"spawn_actor","target":"<real-kingdom-id-from-/state>","race":"orc"}'`
 Expected: `{"ok":true}` and a new orc actor visible in that kingdom in-game.
 
@@ -1395,7 +1460,7 @@ Expected: `{"ok":true}` and a new orc actor visible in that kingdom in-game.
 
 ```bash
 cd /Users/saulpark/github/worldbox-mcp
-git add mod/WorldBoxAgentBridge/Hooks/SpawnActorHook.cs mod/WorldBoxAgentBridge/Mod.cs mod/WorldBoxAgentBridge/WorldBoxAgentBridge.csproj docs/superpowers/plans/findings-worldbox-internals.md
+git add mod/WorldBoxAgentBridge/Code/Hooks/SpawnActorHook.cs mod/WorldBoxAgentBridge/Code/Main.cs docs/superpowers/plans/findings-worldbox-internals.md
 git commit -m "feat: implement spawn_actor event"
 ```
 
@@ -1404,8 +1469,8 @@ git commit -m "feat: implement spawn_actor event"
 ## Task 15: Research + implement `POST /event` — `plague`
 
 **Files:**
-- Create: `mod/WorldBoxAgentBridge/Hooks/PlagueHook.cs`
-- Modify: `mod/WorldBoxAgentBridge/Mod.cs`
+- Create: `mod/WorldBoxAgentBridge/Code/Hooks/PlagueHook.cs`
+- Modify: `mod/WorldBoxAgentBridge/Code/Main.cs`
 - Modify: `docs/superpowers/plans/findings-worldbox-internals.md`
 
 **Interfaces:**
@@ -1414,9 +1479,9 @@ git commit -m "feat: implement spawn_actor event"
 
 - [ ] **Step 1: Investigate — find the plague trigger**
 
-Search the decompiled assembly for `"Plague"`. WorldBox has an in-game "Plague" power/disaster the player can cast on a kingdom or tile from the UI — trace that power's activation method the same way as Task 14 Step 1 (find the UI action, follow it to the manager call). Record class/method and the shape of the target it expects (kingdom object vs. tile) under `## event.plague` in the findings file.
+Search the decompiled `Assembly-CSharp-Publicized.dll` for `"Plague"`. WorldBox has an in-game "Plague" power/disaster the player can cast on a kingdom or tile from the UI — trace that power's activation method the same way as Task 14 Step 1 (find the UI action, follow it to the manager call). Record class/method and the shape of the target it expects (kingdom object vs. tile) under `## event.plague` in the findings file.
 
-- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Hooks/PlagueHook.cs`**
+- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Code/Hooks/PlagueHook.cs`**
 
 ```csharp
 namespace WorldBoxAgentBridge.Hooks
@@ -1437,7 +1502,7 @@ namespace WorldBoxAgentBridge.Hooks
 }
 ```
 
-- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Mod.cs`** — add to the `type` switch inside `case "event"`
+- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Code/Main.cs`** — add to the `type` switch inside `case "event"`
 
 ```csharp
                         case "plague":
@@ -1445,11 +1510,11 @@ namespace WorldBoxAgentBridge.Hooks
                             break;
 ```
 
-Add `Capabilities.MarkLoaded("event.plague", true);` to `Init()`.
+Add `Capabilities.MarkLoaded("event.plague", true);` to `Awake()`.
 
-- [ ] **Step 4: Build, reinstall, verify over curl**
+- [ ] **Step 4: Typecheck, deploy, verify over curl**
 
-Run: `cd mod/WorldBoxAgentBridge && dotnet build`, reinstall, relaunch.
+Run: `cd mod/devcheck && dotnet build` — confirm no errors. Sync `Code/` and ask the user to relaunch WorldBox.
 Run: `curl -s -X POST http://127.0.0.1:8765/event -d '{"type":"plague","target":"<real-kingdom-id>"}'`
 Expected: `{"ok":true}` and the plague effect visible on that kingdom in-game within a few ticks.
 
@@ -1457,7 +1522,7 @@ Expected: `{"ok":true}` and the plague effect visible on that kingdom in-game wi
 
 ```bash
 cd /Users/saulpark/github/worldbox-mcp
-git add mod/WorldBoxAgentBridge/Hooks/PlagueHook.cs mod/WorldBoxAgentBridge/Mod.cs docs/superpowers/plans/findings-worldbox-internals.md
+git add mod/WorldBoxAgentBridge/Code/Hooks/PlagueHook.cs mod/WorldBoxAgentBridge/Code/Main.cs docs/superpowers/plans/findings-worldbox-internals.md
 git commit -m "feat: implement plague event"
 ```
 
@@ -1466,8 +1531,8 @@ git commit -m "feat: implement plague event"
 ## Task 16: Research + implement `POST /event` — `disaster`
 
 **Files:**
-- Create: `mod/WorldBoxAgentBridge/Hooks/DisasterHook.cs`
-- Modify: `mod/WorldBoxAgentBridge/Mod.cs`
+- Create: `mod/WorldBoxAgentBridge/Code/Hooks/DisasterHook.cs`
+- Modify: `mod/WorldBoxAgentBridge/Code/Main.cs`
 - Modify: `docs/superpowers/plans/findings-worldbox-internals.md`
 
 **Interfaces:**
@@ -1476,9 +1541,9 @@ git commit -m "feat: implement plague event"
 
 - [ ] **Step 1: Investigate — find the meteor/disaster trigger**
 
-Search for `"Meteor"` in the decompiled assembly (WorldBox's meteor strike is one of its built-in powers). Trace its UI action to the manager method the same way as prior tasks. Note whether it targets a tile coordinate or a kingdom, and what coordinate type it expects. Record under `## event.disaster` in the findings file.
+Search for `"Meteor"` in the decompiled `Assembly-CSharp-Publicized.dll` (WorldBox's meteor strike is one of its built-in powers). Trace its UI action to the manager method the same way as prior tasks. Note whether it targets a tile coordinate or a kingdom, and what coordinate type it expects. Record under `## event.disaster` in the findings file.
 
-- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Hooks/DisasterHook.cs`**
+- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Code/Hooks/DisasterHook.cs`**
 
 ```csharp
 namespace WorldBoxAgentBridge.Hooks
@@ -1500,7 +1565,7 @@ namespace WorldBoxAgentBridge.Hooks
 }
 ```
 
-- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Mod.cs`** — add to the `type` switch inside `case "event"`
+- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Code/Main.cs`** — add to the `type` switch inside `case "event"`
 
 ```csharp
                         case "disaster":
@@ -1508,11 +1573,11 @@ namespace WorldBoxAgentBridge.Hooks
                             break;
 ```
 
-Add `Capabilities.MarkLoaded("event.disaster", true);` to `Init()`.
+Add `Capabilities.MarkLoaded("event.disaster", true);` to `Awake()`.
 
-- [ ] **Step 4: Build, reinstall, verify over curl**
+- [ ] **Step 4: Typecheck, deploy, verify over curl**
 
-Run: `cd mod/WorldBoxAgentBridge && dotnet build`, reinstall, relaunch.
+Run: `cd mod/devcheck && dotnet build` — confirm no errors. Sync `Code/` and ask the user to relaunch WorldBox.
 Run: `curl -s -X POST http://127.0.0.1:8765/event -d '{"type":"disaster","target":"<kingdom-id-or-tile-per-findings>"}'`
 Expected: `{"ok":true}` and a meteor strike visible in-game at/near the target.
 
@@ -1520,28 +1585,34 @@ Expected: `{"ok":true}` and a meteor strike visible in-game at/near the target.
 
 ```bash
 cd /Users/saulpark/github/worldbox-mcp
-git add mod/WorldBoxAgentBridge/Hooks/DisasterHook.cs mod/WorldBoxAgentBridge/Mod.cs docs/superpowers/plans/findings-worldbox-internals.md
+git add mod/WorldBoxAgentBridge/Code/Hooks/DisasterHook.cs mod/WorldBoxAgentBridge/Code/Main.cs docs/superpowers/plans/findings-worldbox-internals.md
 git commit -m "feat: implement disaster (meteor) event"
 ```
 
 ---
 
-## Task 17: Research + implement `POST /rules` — `time_scale` and `growth_rate`
+## Task 17: Research + implement `POST /rules` — `time_scale` (growth_rate deferred)
+
+**⚠️ Scope correction (2026-08-10):** the controller's investigation (via `ilspycmd` against
+`Assembly-CSharp-Publicized.dll`) found `time_scale` is a simple settable field, but found **no**
+global population-growth-rate multiplier anywhere in the game — `Config`, `Subspecies`, and
+`Actor.canBreed()` were all checked and ruled out; growth appears to be governed by decentralized
+per-actor AI behaviour-tree logic with no single dial to turn. Full findings in
+`docs/superpowers/plans/findings-worldbox-internals.md` under `## rules.growth_rate — NOT FOUND, needs a decision`.
+The user chose to ship v1 without `growth_rate` rather than sink further investigation time into the AI
+behaviour system. This task now implements `time_scale` only; `growth_rate` stays permanently
+unimplemented for v1 (`Capabilities` keeps reporting `rules.growth_rate: false`, and `RulesHook`
+returns a clear "not implemented" reason rather than a generic "unknown param" for that specific value).
 
 **Files:**
-- Create: `mod/WorldBoxAgentBridge/Hooks/RulesHook.cs`
-- Modify: `mod/WorldBoxAgentBridge/Mod.cs`
-- Modify: `docs/superpowers/plans/findings-worldbox-internals.md`
+- Create: `mod/WorldBoxAgentBridge/Code/Hooks/RulesHook.cs`
+- Modify: `mod/WorldBoxAgentBridge/Code/Main.cs`
 
 **Interfaces:**
 - Consumes: `BridgeCommand`, `Capabilities`
-- Produces: `RulesHook.Handle(BridgeCommand command, string param, double value)` — dispatched for `case "rules"`. Both rules go in one task/file since they're mechanically identical (set a numeric field the game already exposes as a difficulty/settings slider) — a reviewer would review them as one unit.
+- Produces: `RulesHook.Handle(BridgeCommand command, string param, double value)` — dispatched for `case "rules"`.
 
-- [ ] **Step 1: Investigate — find both settings fields**
-
-Search for `"TimeScale"` / `"Speed"` for the simulation speed control, and `"Growth"` / `"Reproduction"` for the population growth rate. Both are very likely simple static or singleton-instance fields already read by the game's existing settings/difficulty UI sliders — find what that UI writes to and record the exact class + field/property name and its valid range under `## rules.time_scale` and `## rules.growth_rate` in the findings file.
-
-- [ ] **Step 2: Create `mod/WorldBoxAgentBridge/Hooks/RulesHook.cs`**
+- [ ] **Step 1: Create `mod/WorldBoxAgentBridge/Code/Hooks/RulesHook.cs`**
 
 ```csharp
 namespace WorldBoxAgentBridge.Hooks
@@ -1553,11 +1624,18 @@ namespace WorldBoxAgentBridge.Hooks
             switch (param)
             {
                 case "time_scale":
-                    // TODO(fill from Step 1 findings): <ClassName>.<TimeScaleField> = (float)value;
+                    if (Config.time_scale_asset == null)
+                    {
+                        command.StatusCode = 400;
+                        command.ResultJson = "{\"ok\":false,\"reason\":\"no world loaded yet\"}";
+                        return;
+                    }
+                    Config.time_scale_asset.multiplier = (float)value;
                     break;
                 case "growth_rate":
-                    // TODO(fill from Step 1 findings): <ClassName>.<GrowthRateField> = (float)value;
-                    break;
+                    command.StatusCode = 501;
+                    command.ResultJson = "{\"ok\":false,\"reason\":\"growth_rate not implemented in this version\"}";
+                    return;
                 default:
                     command.StatusCode = 400;
                     command.ResultJson = "{\"ok\":false,\"reason\":\"unknown rule param\"}";
@@ -1571,36 +1649,39 @@ namespace WorldBoxAgentBridge.Hooks
 }
 ```
 
-- [ ] **Step 3: Modify `mod/WorldBoxAgentBridge/Mod.cs`** — replace the `"rules"` case
+- [ ] **Step 2: Modify `mod/WorldBoxAgentBridge/Code/Main.cs`** — replace the `"rules"` case
 
 ```csharp
                 case "rules":
                 {
-                    using var doc = System.Text.Json.JsonDocument.Parse(command.Body);
-                    var root = doc.RootElement;
-                    var param = root.GetProperty("param").GetString();
-                    var value = root.GetProperty("value").GetDouble();
+                    var body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                    var param = body.Value<string>("param");
+                    var value = body.Value<double>("value");
                     Hooks.RulesHook.Handle(command, param, value);
                     break;
                 }
 ```
 
-Add `Capabilities.MarkLoaded("rules.time_scale", true);` and `Capabilities.MarkLoaded("rules.growth_rate", true);` to `Init()`.
+Add `Capabilities.MarkLoaded("rules.time_scale", true);` to `Awake()`. Do **not** mark `rules.growth_rate`
+as loaded — it stays `false` (the default from Task 12), honestly reflecting that it isn't implemented.
 
-- [ ] **Step 4: Build, reinstall, verify over curl**
+- [ ] **Step 3: Typecheck, deploy, verify over curl**
 
-Run: `cd mod/WorldBoxAgentBridge && dotnet build`, reinstall, relaunch.
+Run: `cd mod/devcheck && dotnet build` — confirm no errors. Sync `Code/` and ask the user to relaunch WorldBox.
 Run: `curl -s -X POST http://127.0.0.1:8765/rules -d '{"param":"time_scale","value":3}'`
 Expected: `{"ok":true}` and the game visibly speeds up.
 Run: `curl -s -X POST http://127.0.0.1:8765/rules -d '{"param":"growth_rate","value":2}'`
-Expected: `{"ok":true}` and population growth visibly accelerates over the next several ticks.
+Expected: `501 {"ok":false,"reason":"growth_rate not implemented in this version"}` — this is the correct,
+intended response, not a bug.
+Run: `curl -s http://127.0.0.1:8765/capabilities`
+Expected: `rules.time_scale: true`, `rules.growth_rate: false`.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
 cd /Users/saulpark/github/worldbox-mcp
-git add mod/WorldBoxAgentBridge/Hooks/RulesHook.cs mod/WorldBoxAgentBridge/Mod.cs docs/superpowers/plans/findings-worldbox-internals.md
-git commit -m "feat: implement time_scale and growth_rate rules"
+git add mod/WorldBoxAgentBridge/Code/Hooks/RulesHook.cs mod/WorldBoxAgentBridge/Code/Main.cs
+git commit -m "feat: implement time_scale rule (growth_rate deferred, no global lever found)"
 ```
 
 ---
@@ -1627,11 +1708,30 @@ this depends on.
 
 ## Setup
 
-1. Build and install the mod: `cd mod/WorldBoxAgentBridge && dotnet build`, then copy
-   the output DLL + `mod.json` into WorldBox's NML Mods folder.
+1. Typecheck the mod locally: `cd mod/devcheck && dotnet build`. Then deploy it —
+   NML mods are raw source, not a build artifact, so this is a copy, not a build:
+   ```bash
+   DEST="$HOME/Library/Application Support/Steam/steamapps/common/WorldBox/Mods/WorldBoxAgentBridge"
+   mkdir -p "$DEST/Code"
+   cp -R mod/WorldBoxAgentBridge/Code/. "$DEST/Code/"
+   cp mod/WorldBoxAgentBridge/mod.json "$DEST/mod.json"
+   ```
+   NeoModLoader compiles `Code/` itself the next time WorldBox launches — check
+   `~/Library/Logs/mkarpenko/WorldBox/Player.log` for compile errors if it doesn't load.
 2. Build the MCP server: `cd mcp-server && npm install && npm run build`.
 3. `.mcp.json` in this repo root registers the server with Claude Code at project
    scope — restart Claude Code in this folder to pick it up.
+
+## Known limitations
+
+- **`growth_rate` is not implemented.** Investigation found no global population-growth
+  multiplier anywhere in the game (checked `Config`, `Subspecies`, `Actor.canBreed()` —
+  growth is driven by decentralized per-actor AI behaviour logic, not a single dial).
+  `worldbox_set_rule` still accepts `growth_rate` as an input and the mod returns a
+  clear `501 {"reason":"growth_rate not implemented in this version"}` rather than a
+  generic error, so this is discoverable rather than a silent gap. `worldbox_list_capabilities`
+  reports `rules.growth_rate: false`. See `docs/superpowers/plans/findings-worldbox-internals.md`
+  for what was ruled out, if this is revisited later.
 
 ## Manual integration checklist
 
@@ -1641,15 +1741,18 @@ and a world loaded that has at least two kingdoms:
 - [ ] `curl http://127.0.0.1:8765/health` → `{"ok":true}`
 - [ ] `worldbox_get_state` (from Claude Code) → returns real kingdoms matching what's
       on screen
-- [ ] `worldbox_list_capabilities` → all six capabilities report `loaded: true`
-- [ ] `worldbox_trigger_event` with `type: spawn_actor` → new actor appears in-game
+- [ ] `worldbox_list_capabilities` → `state`, `event.spawn_actor`, `event.plague`,
+      `event.disaster`, `rules.time_scale` all report `loaded: true`; `rules.growth_rate`
+      correctly reports `loaded: false` (see Known Limitations above)
+- [ ] `worldbox_trigger_event` with `type: spawn_actor` → new adult actor appears in
+      the target kingdom in-game
 - [ ] `worldbox_trigger_event` with `type: plague` → plague effect appears on the
       target kingdom
 - [ ] `worldbox_trigger_event` with `type: disaster` → meteor strike appears at/near
       the target
 - [ ] `worldbox_set_rule` with `param: time_scale` → game speed visibly changes
-- [ ] `worldbox_set_rule` with `param: growth_rate` → population growth visibly
-      changes over several ticks
+- [ ] `worldbox_set_rule` with `param: growth_rate` → returns a clear 501, not a crash
+      or a silent no-op
 - [ ] Quit WorldBox, then `worldbox_get_state` from Claude Code → clear error, not a
       hang or crash
 ```
