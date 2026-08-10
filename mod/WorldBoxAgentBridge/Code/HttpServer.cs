@@ -26,6 +26,8 @@ namespace WorldBoxAgentBridge
         {
             _running = false;
             _listener.Stop();
+            _listener.Close();
+            _thread?.Join(TimeSpan.FromSeconds(2));
         }
 
         private void Loop()
@@ -60,25 +62,33 @@ namespace WorldBoxAgentBridge
         {
             string path = ctx.Request.Url.AbsolutePath;
 
-            if (path == "/health" && ctx.Request.HttpMethod == "GET")
-            {
-                WriteJson(ctx, 200, "{\"ok\":true}");
-                return;
-            }
-
             string kind;
+            string requiredMethod;
             switch (path)
             {
-                case "/state": kind = "state"; break;
-                case "/event": kind = "event"; break;
-                case "/rules": kind = "rules"; break;
-                case "/capabilities": kind = "capabilities"; break;
-                default: kind = null; break;
+                case "/health": kind = "health"; requiredMethod = "GET"; break;
+                case "/state": kind = "state"; requiredMethod = "GET"; break;
+                case "/capabilities": kind = "capabilities"; requiredMethod = "GET"; break;
+                case "/event": kind = "event"; requiredMethod = "POST"; break;
+                case "/rules": kind = "rules"; requiredMethod = "POST"; break;
+                default: kind = null; requiredMethod = null; break;
             }
 
             if (kind == null)
             {
                 WriteJson(ctx, 404, "{\"ok\":false,\"reason\":\"unknown endpoint\"}");
+                return;
+            }
+
+            if (ctx.Request.HttpMethod != requiredMethod)
+            {
+                WriteJson(ctx, 405, "{\"ok\":false,\"reason\":\"method not allowed\"}");
+                return;
+            }
+
+            if (kind == "health")
+            {
+                WriteJson(ctx, 200, "{\"ok\":true}");
                 return;
             }
 
@@ -101,6 +111,7 @@ namespace WorldBoxAgentBridge
             }
 
             WriteJson(ctx, command.StatusCode, command.ResultJson ?? "{\"ok\":true}");
+            command.Done.Dispose();
         }
 
         private void WriteJson(HttpListenerContext ctx, int status, string json)

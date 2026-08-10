@@ -1,4 +1,5 @@
-using System.Text;
+using System.Collections.Generic;
+using Newtonsoft.Json;
 
 namespace WorldBoxAgentBridge.Hooks
 {
@@ -6,32 +7,35 @@ namespace WorldBoxAgentBridge.Hooks
     {
         public static void Handle(BridgeCommand command)
         {
-            var sb = new StringBuilder();
-            sb.Append("{\"kingdoms\":[");
-
-            bool first = true;
-            foreach (var kingdom in World.world.kingdoms.list)
+            if (World.world == null)
             {
-                if (!first) sb.Append(",");
-                first = false;
-                sb.Append("{\"id\":\"").Append(kingdom.getID()).Append("\",")
-                  .Append("\"name\":\"").Append(EscapeJson(kingdom.data.name)).Append("\",")
-                  .Append("\"race\":\"").Append(EscapeJson(kingdom.data.original_actor_asset)).Append("\",")
-                  .Append("\"population\":").Append(kingdom.getPopulationTotal()).Append(",")
-                  .Append("\"atWar\":").Append(kingdom.hasEnemies() ? "true" : "false")
-                  .Append("}");
+                command.StatusCode = 400;
+                command.ResultJson = "{\"ok\":false,\"reason\":\"no world loaded yet\"}";
+                return;
             }
 
-            sb.Append("],\"tick\":").Append(World.world.map_stats.history_current_year)
-              .Append(",\"activeDisasters\":[]}");
+            var kingdoms = new List<object>();
+            foreach (var kingdom in World.world.kingdoms.list)
+            {
+                kingdoms.Add(new
+                {
+                    id = kingdom.getID().ToString(),
+                    name = kingdom.data.name,
+                    race = kingdom.data.original_actor_asset,
+                    population = kingdom.getPopulationTotal(),
+                    atWar = kingdom.hasEnemies()
+                });
+            }
+
+            var payload = new
+            {
+                kingdoms,
+                tick = World.world.map_stats.history_current_year,
+                activeDisasters = new object[0]
+            };
 
             command.StatusCode = 200;
-            command.ResultJson = sb.ToString();
-        }
-
-        private static string EscapeJson(string value)
-        {
-            return (value ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+            command.ResultJson = JsonConvert.SerializeObject(payload);
         }
     }
 }

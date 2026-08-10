@@ -1,5 +1,6 @@
 using System.Collections.Generic;
-using System.Text;
+using System.Linq;
+using Newtonsoft.Json;
 
 namespace WorldBoxAgentBridge
 {
@@ -22,16 +23,11 @@ namespace WorldBoxAgentBridge
 
         public static string ToJson()
         {
-            var sb = new StringBuilder("{\"capabilities\":[");
-            bool first = true;
-            foreach (var kv in _loaded)
+            var payload = new
             {
-                if (!first) sb.Append(",");
-                first = false;
-                sb.Append("{\"name\":\"").Append(kv.Key).Append("\",\"loaded\":").Append(kv.Value ? "true" : "false").Append("}");
-            }
-            sb.Append("]}");
-            return sb.ToString();
+                capabilities = _loaded.Select(kv => new { name = kv.Key, loaded = kv.Value })
+            };
+            return JsonConvert.SerializeObject(payload);
         }
     }
 }

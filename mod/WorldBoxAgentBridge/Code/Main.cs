@@ -38,7 +38,17 @@ namespace WorldBoxAgentBridge
                     break;
                 case "event":
                 {
-                    var body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                    Newtonsoft.Json.Linq.JObject body;
+                    try
+                    {
+                        body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                    }
+                    catch (Newtonsoft.Json.JsonException)
+                    {
+                        command.StatusCode = 400;
+                        command.ResultJson = "{\"ok\":false,\"reason\":\"malformed JSON body\"}";
+                        break;
+                    }
                     var type = body.Value<string>("type");
                     var target = body.Value<string>("target");
                     var race = body.Value<string>("race");
@@ -62,7 +72,17 @@ namespace WorldBoxAgentBridge
                 }
                 case "rules":
                 {
-                    var body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                    Newtonsoft.Json.Linq.JObject body;
+                    try
+                    {
+                        body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                    }
+                    catch (Newtonsoft.Json.JsonException)
+                    {
+                        command.StatusCode = 400;
+                        command.ResultJson = "{\"ok\":false,\"reason\":\"malformed JSON body\"}";
+                        break;
+                    }
                     var param = body.Value<string>("param");
                     var value = body.Value<double>("value");
                     Hooks.RulesHook.Handle(command, param, value);
