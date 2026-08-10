@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Threading;
+using Newtonsoft.Json;
 
 namespace WorldBoxAgentBridge
 {
@@ -34,7 +35,7 @@ namespace WorldBoxAgentBridge
                 catch (Exception ex)
                 {
                     command.StatusCode = 500;
-                    command.ResultJson = "{\"ok\":false,\"reason\":\"" + ex.Message.Replace("\"", "'") + "\"}";
+                    command.ResultJson = JsonConvert.SerializeObject(new { ok = false, reason = ex.Message });
                 }
                 finally
                 {

@@ -67,6 +67,41 @@ Body: `EffectsLibrary.spawn("fx_meteorite", pTile, "meteorite_disaster", null, 0
 
 Targeting: same kingdom→capital→tile pattern as `spawn_actor`/`plague`.
 
+## terraform (v2 subproject — see `docs/superpowers/specs/2026-08-10-worldbox-terraform-design.md`)
+
+- Tile lookup by coordinate: `World.world.GetTile(int pX, int pY)`. Bounds-check
+  behavior (null vs. throw on out-of-range) not confirmed — inferred safe either way
+  via `CommandQueue`'s existing exception guard.
+- Map dimensions: `World.world.tiles_map` is a `WorldTile[,]`;
+  `GetLength(0)`/`GetLength(1)` give width/height. No dedicated size field exists.
+- Terrain-type painting: `AssetManager.powers` (`PowerLibrary` singleton).
+  `PowerLibrary.drawTiles(WorldTile pTile, string pPowerID)` — `pPowerID` is one of the
+  game's own "draw tile" power ids: `tile_deep_ocean`, `tile_close_ocean`,
+  `tile_shallow_waters`, `tile_sand`, `tile_soil`, `tile_high_soil`, `tile_hills`,
+  `tile_mountains`, `tile_summit`. **Not null-safe** — `drawTiles` calls
+  `get(pPowerID)` and dereferences the result without a null check, so an unrecognized
+  id throws `NullReferenceException`. `AssetManager.powers.get(id) != null` is
+  **not** a sufficient guard, though: `AssetManager.powers` holds every god power
+  in the game, not just tile-painting ones, so e.g. `AssetManager.powers.get("plague")`
+  is non-null even though `"plague"` is not a valid `tileType` — `drawTiles` would
+  still fail deeper, reading a null `cached_tile_type_asset` off a
+  non-tile-painting power. Confirmed live: `{"tileType":"plague"}` against the
+  running game correctly returns `400 "unknown tile type"`, but only because the
+  shipped mod code validates against an explicit allowlist of the nine tile ids
+  above (`TerraformHook.ValidTileTypes`, a `HashSet<string>`) rather than a
+  `powers.get() != null` check. Any caller (including our mod) must validate
+  membership in that specific tile-id set, not just presence in
+  `AssetManager.powers`.
+- Height adjustment: `PowerLibrary.drawShovelPlus(WorldTile pTile, string pPower)` /
+  `drawShovelMinus(WorldTile pTile, string pPower)` — both **ignore** the `pPower`
+  string argument entirely (read the method bodies; it exists only for UI delegate
+  signature compatibility). Each call is a small, fixed, per-call adjustment via
+  `MapAction.increaseTile` — incremental, not "set height to N." No absolute-height
+  setter was found in the time spent on this investigation.
+- Both `drawTiles` and the shovel methods are plain instance methods on
+  `AssetManager.powers`, directly callable — no UI/mouse simulation needed, same
+  pattern as every other v1 hook.
+
 ## rules.time_scale
 
 Confirmed and ready to implement: `Config.time_scale_asset` (static field, `WorldTimeScaleAsset`) is the

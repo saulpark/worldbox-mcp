@@ -11,22 +11,8 @@ namespace WorldBoxAgentBridge.Hooks
                 return;
             }
 
-            if (!long.TryParse(target, out var kingdomId))
-            {
-                command.StatusCode = 400;
-                command.ResultJson = "{\"ok\":false,\"reason\":\"target must be a kingdom id from /state\"}";
-                return;
-            }
+            if (!TargetResolver.TryResolveTarget(command, target, out var kingdom, out var tile)) return;
 
-            var kingdom = World.world.kingdoms.get(kingdomId);
-            if (kingdom == null || kingdom.capital == null)
-            {
-                command.StatusCode = 400;
-                command.ResultJson = "{\"ok\":false,\"reason\":\"kingdom not found or has no capital\"}";
-                return;
-            }
-
-            var tile = kingdom.capital.getTile();
             var actor = World.world.units.createNewUnit(race, tile, pAdultAge: true);
             actor.joinKingdom(kingdom);
 

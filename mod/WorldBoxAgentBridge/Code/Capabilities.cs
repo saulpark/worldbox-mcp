@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using System.Text;
+using Newtonsoft.Json;
 
 namespace WorldBoxAgentBridge
 {
@@ -13,6 +13,7 @@ namespace WorldBoxAgentBridge
             { "event.disaster", false },
             { "rules.time_scale", false },
             { "rules.growth_rate", false },
+            { "terraform", false },
         };
 
         public static void MarkLoaded(string name, bool loaded)
@@ -22,16 +23,17 @@ namespace WorldBoxAgentBridge
 
         public static string ToJson()
         {
-            var sb = new StringBuilder("{\"capabilities\":[");
-            bool first = true;
+            var list = new List<object>();
             foreach (var kv in _loaded)
             {
-                if (!first) sb.Append(",");
-                first = false;
-                sb.Append("{\"name\":\"").Append(kv.Key).Append("\",\"loaded\":").Append(kv.Value ? "true" : "false").Append("}");
+                list.Add(new { name = kv.Key, loaded = kv.Value });
             }
-            sb.Append("]}");
-            return sb.ToString();
+
+            var payload = new
+            {
+                capabilities = list
+            };
+            return JsonConvert.SerializeObject(payload);
         }
     }
 }

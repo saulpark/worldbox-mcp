@@ -10,6 +10,8 @@ export interface WorldState {
   kingdoms: Kingdom[];
   tick: number;
   activeDisasters: string[];
+  mapWidth: number;
+  mapHeight: number;
 }
 
 export interface Capability {

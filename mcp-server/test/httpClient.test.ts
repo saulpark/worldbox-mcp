@@ -65,3 +65,22 @@ test("get() throws WorldBoxUnavailableError when nothing is listening", async ()
   const client = new WorldBoxClient({ baseUrl: "http://127.0.0.1:1", timeoutMs: 200 });
   await assert.rejects(() => client.get("/state"), WorldBoxUnavailableError);
 });
+
+test("get() distinguishes a timeout (slow server) from a connection failure", async () => {
+  const stub = await startStubServer((_req, res) => {
+    setTimeout(() => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+    }, 500);
+  });
+  const client = new WorldBoxClient({ baseUrl: stub.url, timeoutMs: 50 });
+  await assert.rejects(
+    () => client.get("/state"),
+    (err: unknown) => {
+      assert.ok(err instanceof WorldBoxUnavailableError);
+      assert.match(err.message, /no respondió a tiempo/);
+      return true;
+    }
+  );
+  await stub.close();
+});
