@@ -20,8 +20,8 @@ namespace WorldBoxAgentBridge.Hooks
                 kingdoms.Add(new
                 {
                     id = kingdom.getID().ToString(),
-                    name = kingdom.data.name,
-                    race = kingdom.data.original_actor_asset,
+                    name = kingdom.data.name ?? "",
+                    race = kingdom.data.original_actor_asset ?? "",
                     population = kingdom.getPopulationTotal(),
                     atWar = kingdom.hasEnemies()
                 });

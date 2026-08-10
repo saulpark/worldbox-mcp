@@ -1,3 +1,4 @@
+using System;
 using NCMS;
 using UnityEngine;
 
@@ -38,20 +39,20 @@ namespace WorldBoxAgentBridge
                     break;
                 case "event":
                 {
-                    Newtonsoft.Json.Linq.JObject body;
+                    string type, target, race;
                     try
                     {
-                        body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                        var body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                        type = body.Value<string>("type");
+                        target = body.Value<string>("target");
+                        race = body.Value<string>("race");
                     }
-                    catch (Newtonsoft.Json.JsonException)
+                    catch (Exception)
                     {
                         command.StatusCode = 400;
                         command.ResultJson = "{\"ok\":false,\"reason\":\"malformed JSON body\"}";
                         break;
                     }
-                    var type = body.Value<string>("type");
-                    var target = body.Value<string>("target");
-                    var race = body.Value<string>("race");
                     switch (type)
                     {
                         case "spawn_actor":
@@ -72,19 +73,20 @@ namespace WorldBoxAgentBridge
                 }
                 case "rules":
                 {
-                    Newtonsoft.Json.Linq.JObject body;
+                    string param;
+                    double value;
                     try
                     {
-                        body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                        var body = Newtonsoft.Json.Linq.JObject.Parse(command.Body);
+                        param = body.Value<string>("param");
+                        value = body.Value<double>("value");
                     }
-                    catch (Newtonsoft.Json.JsonException)
+                    catch (Exception)
                     {
                         command.StatusCode = 400;
                         command.ResultJson = "{\"ok\":false,\"reason\":\"malformed JSON body\"}";
                         break;
                     }
-                    var param = body.Value<string>("param");
-                    var value = body.Value<double>("value");
                     Hooks.RulesHook.Handle(command, param, value);
                     break;
                 }
