@@ -27,7 +27,7 @@ export class WorldBoxClient {
 
   constructor(options: WorldBoxClientOptions = {}) {
     this.baseUrl = options.baseUrl ?? "http://127.0.0.1:8765";
-    this.timeoutMs = options.timeoutMs ?? 3000;
+    this.timeoutMs = options.timeoutMs ?? 8000;
   }
 
   async get(path: string): Promise<unknown> {
@@ -49,7 +49,12 @@ export class WorldBoxClient {
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal: controller.signal,
       });
-    } catch (_err) {
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        throw new WorldBoxUnavailableError(
+          "WorldBox no respondió a tiempo (el comando puede haberse ejecutado igual)"
+        );
+      }
       throw new WorldBoxUnavailableError(
         "WorldBox no está corriendo o el mod no cargó (no se pudo conectar a 127.0.0.1:8765)"
       );

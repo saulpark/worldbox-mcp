@@ -20,7 +20,10 @@ this depends on.
    `~/Library/Logs/mkarpenko/WorldBox/Player.log` for compile errors if it doesn't load.
 2. Build the MCP server: `cd mcp-server && npm install && npm run build`.
 3. `.mcp.json` in this repo root registers the server with Claude Code at project
-   scope — restart Claude Code in this folder to pick it up.
+   scope — restart Claude Code in this folder to pick it up. It sets
+   `WORLDBOX_BRIDGE_URL` (default `http://127.0.0.1:8765`), which tells the MCP
+   server where the mod's HTTP bridge is — only change this if the mod's port is
+   changed from the default.
 
 ## Known limitations
 
