@@ -3,7 +3,7 @@ import { WorldBoxRequestError, WorldBoxUnavailableError, type WorldBoxClient } f
 
 export const setRuleInputShape = {
   param: z.enum(["time_scale", "growth_rate"]),
-  value: z.number(),
+  value: z.number().finite().gt(0).lte(10),
 };
 
 interface SetRuleInput {

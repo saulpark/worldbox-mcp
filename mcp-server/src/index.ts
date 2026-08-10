@@ -21,7 +21,7 @@ server.tool(
 
 server.tool(
   "worldbox_trigger_event",
-  "Trigger a one-off event in the running WorldBox game: spawn_actor (needs race), plague, or disaster. target is a kingdomId from worldbox_get_state, or a location for disaster.",
+  "Trigger a one-off event in the running WorldBox game: spawn_actor (needs race), plague, or disaster. target is a kingdomId from worldbox_get_state.",
   triggerEventInputShape,
   (input) => triggerEventHandler(client, input)
 );

@@ -3,7 +3,7 @@ import { WorldBoxRequestError, WorldBoxUnavailableError, type WorldBoxClient } f
 
 export const triggerEventInputShape = {
   type: z.enum(["spawn_actor", "plague", "disaster"]),
-  target: z.string().describe("kingdomId from worldbox_get_state, or a location for disaster"),
+  target: z.string().describe("kingdomId from worldbox_get_state"),
   race: z.string().optional().describe("required when type is spawn_actor"),
 };
 
