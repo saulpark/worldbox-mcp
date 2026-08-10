@@ -8,7 +8,11 @@ this depends on.
 
 ## Setup
 
-1. Typecheck the mod locally: `cd mod/devcheck && dotnet build`. Then deploy it —
+1. Typecheck the mod locally: `cd mod/devcheck && dotnet build`. `mod/devcheck`'s
+   `.csproj` hardcodes this machine's WorldBox install path for local typechecking —
+   it's optional tooling, not required to deploy (NML compiles the real `Code/` folder
+   itself at launch). On another machine, either skip `dotnet build` in `devcheck/` or
+   update the five `HintPath` entries first. Then deploy the mod —
    NML mods are raw source, not a build artifact, so this is a copy, not a build:
    ```bash
    DEST="$HOME/Library/Application Support/Steam/steamapps/common/WorldBox/Mods/WorldBoxAgentBridge"
@@ -35,6 +39,13 @@ this depends on.
   generic error, so this is discoverable rather than a silent gap. `worldbox_list_capabilities`
   reports `rules.growth_rate: false`. See `docs/superpowers/plans/findings-worldbox-internals.md`
   for what was ruled out, if this is revisited later.
+- **`loaded: true` in `worldbox_list_capabilities` doesn't mean per-capability
+  degradation.** It means the capability's code exists in `Main.cs`'s dispatch and the
+  mod compiled successfully. Under NML's compile-the-whole-folder-at-launch model, a
+  broken hook fails the *entire* mod's compile, not just one capability — there's no
+  way to catch a single hook's compile failure and keep the rest running. If a future
+  WorldBox update breaks e.g. `Meteorite.spawnMeteoriteDisaster`, the whole bridge goes
+  down until that line is fixed, not just `event.disaster`.
 
 ## Manual integration checklist
 
