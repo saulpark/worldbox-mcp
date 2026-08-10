@@ -27,7 +27,7 @@ namespace WorldBoxAgentBridge.Hooks
             }
 
             var tile = kingdom.capital.getTile();
-            var actor = World.world.units.createNewUnit(race, tile);
+            var actor = World.world.units.createNewUnit(race, tile, pAdultAge: true);
             actor.joinKingdom(kingdom);
 
             command.StatusCode = 200;
