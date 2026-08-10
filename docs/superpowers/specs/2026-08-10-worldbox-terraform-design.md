@@ -74,6 +74,8 @@ MCP tools over stdio). Two additions:
      — if that returns `null`, `400 "unknown tile type"` (this is the guard the
      Investigation findings section flagged as necessary — `drawTiles` itself doesn't
      guard it). Otherwise `AssetManager.powers.drawTiles(tile, tileType)`.
+
+     **Superseded during implementation:** this check proved insufficient — `AssetManager.powers.get(id) != null` is true for any known power (e.g. `"plague"`), not just tile-painting ones. The shipped code validates against an explicit allowlist of the nine tile ids instead (`TerraformHook.ValidTileTypes`). See `docs/superpowers/plans/findings-worldbox-internals.md`'s `## terraform` section for the corrected guidance.
    - `action == "raise"`: `AssetManager.powers.drawShovelPlus(tile, "shovel_plus")`.
    - `action == "lower"`: `AssetManager.powers.drawShovelMinus(tile, "shovel_minus")`.
    - Any other `action` value: `400 "unknown terraform action"`.

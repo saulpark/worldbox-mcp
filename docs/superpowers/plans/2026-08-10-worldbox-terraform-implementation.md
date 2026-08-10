@@ -32,7 +32,7 @@ Newtonsoft.Json for the mod's JSON.
 
 ## A note on Task 6
 
-Task 5 (`TerraformHook.cs`) uses `World.world.GetTile`, `AssetManager.powers.get`,
+Task 5 (`TerraformHook.cs`) uses `World.world.GetTile`,
 `AssetManager.powers.drawTiles`, `AssetManager.powers.drawShovelPlus`,
 `AssetManager.powers.drawShovelMinus` — all confirmed via decompiling
 `Assembly-CSharp-Publicized.dll` (recorded in
@@ -370,7 +370,7 @@ git commit -m "feat: add mapWidth/mapHeight to /state"
 
 **Interfaces:**
 - Consumes: `BridgeCommand`, `Capabilities` (existing), `World.world.GetTile`,
-  `AssetManager.powers.get`/`.drawTiles`/`.drawShovelPlus`/`.drawShovelMinus` (found by
+  `AssetManager.powers.drawTiles`/`.drawShovelPlus`/`.drawShovelMinus` (found by
   decompiling — see the plan header's note and
   `docs/superpowers/plans/findings-worldbox-internals.md`'s `## terraform` section).
 - Produces: `TerraformHook.Handle(BridgeCommand command)` — dispatched for

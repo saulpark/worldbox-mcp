@@ -80,8 +80,18 @@ Targeting: same kingdom→capital→tile pattern as `spawn_actor`/`plague`.
   `tile_shallow_waters`, `tile_sand`, `tile_soil`, `tile_high_soil`, `tile_hills`,
   `tile_mountains`, `tile_summit`. **Not null-safe** — `drawTiles` calls
   `get(pPowerID)` and dereferences the result without a null check, so an unrecognized
-  id throws `NullReferenceException`. Any caller (including our mod) must validate
-  `AssetManager.powers.get(pPowerID) != null` first.
+  id throws `NullReferenceException`. `AssetManager.powers.get(id) != null` is
+  **not** a sufficient guard, though: `AssetManager.powers` holds every god power
+  in the game, not just tile-painting ones, so e.g. `AssetManager.powers.get("plague")`
+  is non-null even though `"plague"` is not a valid `tileType` — `drawTiles` would
+  still fail deeper, reading a null `cached_tile_type_asset` off a
+  non-tile-painting power. Confirmed live: `{"tileType":"plague"}` against the
+  running game correctly returns `400 "unknown tile type"`, but only because the
+  shipped mod code validates against an explicit allowlist of the nine tile ids
+  above (`TerraformHook.ValidTileTypes`, a `HashSet<string>`) rather than a
+  `powers.get() != null` check. Any caller (including our mod) must validate
+  membership in that specific tile-id set, not just presence in
+  `AssetManager.powers`.
 - Height adjustment: `PowerLibrary.drawShovelPlus(WorldTile pTile, string pPower)` /
   `drawShovelMinus(WorldTile pTile, string pPower)` — both **ignore** the `pPower`
   string argument entirely (read the method bodies; it exists only for UI delegate

@@ -60,8 +60,8 @@ and a world loaded that has at least two kingdoms:
 - [ ] `worldbox_get_state` (from Claude Code) → returns real kingdoms matching what's
       on screen
 - [ ] `worldbox_list_capabilities` → `state`, `event.spawn_actor`, `event.plague`,
-      `event.disaster`, `rules.time_scale` all report `loaded: true`; `rules.growth_rate`
-      correctly reports `loaded: false` (see Known Limitations above)
+      `event.disaster`, `rules.time_scale`, `terraform` all report `loaded: true`;
+      `rules.growth_rate` correctly reports `loaded: false` (see Known Limitations above)
 - [ ] `worldbox_trigger_event` with `type: spawn_actor` → new adult actor appears in
       the target kingdom in-game
 - [ ] `worldbox_trigger_event` with `type: plague` → plague effect appears on the

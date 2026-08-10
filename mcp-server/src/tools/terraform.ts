@@ -6,18 +6,35 @@ export const terraformInputShape = {
   y: z.number().int(),
   action: z.enum(["set_tile_type", "raise", "lower"]),
   tileType: z
-    .string()
+    .enum([
+      "tile_deep_ocean",
+      "tile_close_ocean",
+      "tile_shallow_waters",
+      "tile_sand",
+      "tile_soil",
+      "tile_high_soil",
+      "tile_hills",
+      "tile_mountains",
+      "tile_summit",
+    ])
     .optional()
-    .describe(
-      "required when action is set_tile_type — one of: tile_deep_ocean, tile_close_ocean, tile_shallow_waters, tile_sand, tile_soil, tile_high_soil, tile_hills, tile_mountains, tile_summit"
-    ),
+    .describe("required when action is set_tile_type"),
 };
 
 interface TerraformInput {
   x: number;
   y: number;
   action: "set_tile_type" | "raise" | "lower";
-  tileType?: string;
+  tileType?:
+    | "tile_deep_ocean"
+    | "tile_close_ocean"
+    | "tile_shallow_waters"
+    | "tile_sand"
+    | "tile_soil"
+    | "tile_high_soil"
+    | "tile_hills"
+    | "tile_mountains"
+    | "tile_summit";
 }
 
 export async function terraformHandler(client: WorldBoxClient, input: TerraformInput) {

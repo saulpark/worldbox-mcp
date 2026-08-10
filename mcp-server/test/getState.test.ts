@@ -8,6 +8,8 @@ test("getStateHandler returns the state JSON as text content", async () => {
     kingdoms: [{ id: "k1", name: "Orcos", race: "orc", population: 42, atWar: false }],
     tick: 100,
     activeDisasters: [],
+    mapWidth: 256,
+    mapHeight: 256,
   };
   const fakeClient = {
     get: async (path: string) => {
