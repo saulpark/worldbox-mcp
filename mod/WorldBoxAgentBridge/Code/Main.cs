@@ -15,6 +15,7 @@ namespace WorldBoxAgentBridge
             Capabilities.MarkLoaded("state", true);
             Capabilities.MarkLoaded("event.spawn_actor", true);
             Capabilities.MarkLoaded("event.plague", true);
+            Capabilities.MarkLoaded("event.disaster", true);
             Debug.Log("[WorldBoxAgentBridge] listening on 127.0.0.1:8765");
         }
 
@@ -47,6 +48,9 @@ namespace WorldBoxAgentBridge
                             break;
                         case "plague":
                             Hooks.PlagueHook.Handle(command, target);
+                            break;
+                        case "disaster":
+                            Hooks.DisasterHook.Handle(command, target);
                             break;
                         default:
                             command.StatusCode = 501;
