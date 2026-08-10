@@ -33,7 +33,11 @@ Investigated with `ilspycmd` (`dotnet tool install -g ilspycmd`) against
 - Attach the new actor to the kingdom: `Actor.joinKingdom(Kingdom pKingdom)` (confirmed on `Actor`, used internally
   by `KingdomManager.makeNewCivKingdom` for the same purpose).
 - Found via: real usage in `UnitSpawner.spawnUnit` (a building's auto-population component), which calls
-  `World.world.units.createNewUnit(spawn_units_asset, building.current_tile, pMiracleSpawn: false, 0f, pSubspecies, null, pSpawnWithItems: true, pAdultAge: true)` — v1's hook omits the optional trailing parameters and lets them default, since the spec only needs a spawn to happen, not to exactly mirror building auto-population behavior.
+  `World.world.units.createNewUnit(spawn_units_asset, building.current_tile, pMiracleSpawn: false, 0f, pSubspecies, null, pSpawnWithItems: true, pAdultAge: true)`.
+- **Correction (post-review):** the first implementation left `pAdultAge` at its default (`false`), spawning
+  children. Review flagged this as a user-visible surprise — every other in-game spawn path passes
+  `pAdultAge: true` — and the user confirmed spawned actors should be adults. The hook now calls
+  `World.world.units.createNewUnit(race, tile, pAdultAge: true)`.
 
 ## event.plague, event.disaster, rules.time_scale, rules.growth_rate
 
