@@ -31,7 +31,9 @@ namespace WorldBoxAgentBridge.Hooks
             {
                 kingdoms,
                 tick = World.world.map_stats.history_current_year,
-                activeDisasters = new object[0]
+                activeDisasters = new object[0],
+                mapWidth = World.world.tiles_map.GetLength(0),
+                mapHeight = World.world.tiles_map.GetLength(1)
             };
 
             command.StatusCode = 200;
