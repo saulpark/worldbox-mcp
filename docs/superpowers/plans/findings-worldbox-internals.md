@@ -67,9 +67,37 @@ Body: `EffectsLibrary.spawn("fx_meteorite", pTile, "meteorite_disaster", null, 0
 
 Targeting: same kingdom→capital→tile pattern as `spawn_actor`/`plague`.
 
-## rules.time_scale, rules.growth_rate
+## rules.time_scale
 
-Not yet investigated — reserved for Task 17. One early note relevant to Task 17: simulation speed is read as
+Confirmed and ready to implement: `Config.time_scale_asset` (static field, `WorldTimeScaleAsset`) is the
+currently-active speed preset; the game reads `Time.fixedDeltaTime * Config.time_scale_asset.multiplier`
+every frame. `WorldTimeScaleAsset.multiplier` is a plain public `float` field (not read-only), so it can be
+set directly: `Config.time_scale_asset.multiplier = (float)value;`. No need to swap between preset assets
+via `Config.setWorldSpeed(...)` — mutating the active asset's multiplier in place takes effect immediately.
+Guard: `time_scale_asset` is declared `= null` and may not be set before a world is loaded — null-check and
+400 if so.
+
+## rules.growth_rate — NOT FOUND, needs a decision
+
+No global population-growth-rate multiplier exists in this game the way `time_scale` does. Checked and ruled out:
+- `Config` (the game's central static settings class): no growth/reproduction/birth/fertility field.
+- No `Difficulty`/`GameSettings`/`GameRules`/`Cheats`/`Preset` class exists in the assembly at all.
+- `Subspecies`: has per-species stats (`age_breeding`) and reproduction *counters* (tracking, not control),
+  but no rate multiplier.
+- `Actor.canBreed()`: pure eligibility gating (alive, breeding age, fed, not pregnant) — no probability roll
+  to scale, so there's nothing here to multiply either.
+- `DebugConfig`'s `SystemZoneGrowth` option is about city *zone* expansion, unrelated to actor population.
+
+Population growth in this game appears to be driven by decentralized AI-behavior-tree logic per actor
+(not found/traced further — would require decompiling the AI behaviour system, a much larger investigation
+than the other four capabilities combined). This is a genuine "harder than expected" v1 item, exactly the
+kind the approved spec's Known Risks section anticipated. Options going into Task 17:
+1. Ship v1 without `growth_rate` (leave `Capabilities` reporting `rules.growth_rate: false` permanently for
+   now) — honest about what wasn't found, revisit later.
+2. Spend further investigation budget on the AI behaviour tree to find an indirect lever.
+3. Accept a narrower proxy (e.g. bypass `haveNutritionForNewBaby()`'s gate) — not a real "rate," more of a
+   hack, not recommended.
+Decision: pending controller/user input. One early note relevant to Task 17: simulation speed is read as
 `Time.fixedDeltaTime * Config.time_scale_asset.multiplier` inside `MapBox` — so `Config.time_scale_asset` (some kind
 of selectable `TimeScaleAsset`) is the real speed control, not a simple settable float. Needs its own investigation
 in Task 17 to find out whether it's a swappable enum/asset reference or has a directly settable `multiplier`.
