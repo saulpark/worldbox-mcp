@@ -17,9 +17,27 @@ Investigated with `ilspycmd` (`dotnet tool install -g ilspycmd`) against
 - World tick: `World.world.map_stats.history_current_year` (int) — this is the in-game *year* counter, not a raw engine tick. No lower-level "tick" field was found in the time available; year is a reasonable, monotonically increasing proxy for "world time" and satisfies the spec's `/state` requirement.
 - Active disasters: **not implemented for v1.** No `DisasterManager` or equivalent "currently active disasters" list was found within this investigation's time budget — only `DisasterAsset`/`DisasterLibrary`/`Meteorite` classes exist, which look like disaster *definitions*, not a live active-instances registry. `/state`'s `activeDisasters` returns an empty array `[]` for now rather than guessing at an API that wasn't confirmed. Revisit if a real need for this field comes up — Task 16's own meteor investigation may turn up the missing piece.
 
-## event.spawn_actor, event.plague, event.disaster, rules.time_scale, rules.growth_rate
+## event.spawn_actor
 
-Not yet investigated — reserved for Tasks 14–17. One early note relevant to Task 17: simulation speed is read as
+- Kingdom lookup by id: `World.world.kingdoms.get(long pID)` (defined on `SystemManager<TObject,TData>`, the base
+  two levels up from `KingdomManager`). Returns the `Kingdom` or presumably `null` if not found — not proven, but
+  matches the pattern used elsewhere in the game (`getCivOrWildViaID`), so treat a `null`/exception result as
+  "not found" and respond 400 rather than assuming success.
+- Spawn location: `kingdom.capital` (a `City`, may be `null` for a kingdom with no capital — guard for this) →
+  `kingdom.capital.getTile()` returns the `WorldTile` to spawn at.
+- Actual spawn call: `World.world.units` is an `ActorManager` (`MapBox.units`). Its method:
+  `Actor createNewUnit(string pStatsID, WorldTile pTile, bool pMiracleSpawn = false, float pSpawnHeight = 0f, Subspecies pSubspecies = null, Subspecies pSubspeciesMutateFrom = null, bool pSpawnWithItems = true, bool pAdultAge = false, bool pGiveOwnerlessItems = false, bool pSapientSubspecies = false)`.
+  `pStatsID` is the same race-asset string `/state` already returns as `kingdom.data.original_actor_asset` (confirmed
+  live: `/state` returned `"race":"human"` / `"race":"elf"` for the two kingdoms in the running world) — so
+  the MCP tool's `race` input can be passed straight through as `pStatsID` without translation.
+- Attach the new actor to the kingdom: `Actor.joinKingdom(Kingdom pKingdom)` (confirmed on `Actor`, used internally
+  by `KingdomManager.makeNewCivKingdom` for the same purpose).
+- Found via: real usage in `UnitSpawner.spawnUnit` (a building's auto-population component), which calls
+  `World.world.units.createNewUnit(spawn_units_asset, building.current_tile, pMiracleSpawn: false, 0f, pSubspecies, null, pSpawnWithItems: true, pAdultAge: true)` — v1's hook omits the optional trailing parameters and lets them default, since the spec only needs a spawn to happen, not to exactly mirror building auto-population behavior.
+
+## event.plague, event.disaster, rules.time_scale, rules.growth_rate
+
+Not yet investigated — reserved for Tasks 15–17. One early note relevant to Task 17: simulation speed is read as
 `Time.fixedDeltaTime * Config.time_scale_asset.multiplier` inside `MapBox` — so `Config.time_scale_asset` (some kind
 of selectable `TimeScaleAsset`) is the real speed control, not a simple settable float. Needs its own investigation
 in Task 17 to find out whether it's a swappable enum/asset reference or has a directly settable `multiplier`.
