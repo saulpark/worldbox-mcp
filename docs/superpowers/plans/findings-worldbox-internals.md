@@ -39,9 +39,27 @@ Investigated with `ilspycmd` (`dotnet tool install -g ilspycmd`) against
   `pAdultAge: true` — and the user confirmed spawned actors should be adults. The hook now calls
   `World.world.units.createNewUnit(race, tile, pAdultAge: true)`.
 
-## event.plague, event.disaster, rules.time_scale, rules.growth_rate
+## event.plague
 
-Not yet investigated — reserved for Tasks 15–17. One early note relevant to Task 17: simulation speed is read as
+Plague is **not** in `DisasterLibrary` (that's 17 passive random-world-event disasters: tornado, heatwave,
+small_meteorite, small_earthquake, hellspawn, ice_ones_awoken, sudden_snowman, garden_surprise,
+dragon_from_farlands, ash_bandits, alien_invasion, biomass, tumor, wild_mage, underground_necromancer,
+mad_thoughts, greg_abominations — plague isn't among them). It's a player-castable **god power**
+(`PowerLibrary : AssetLibrary<GodPower>`), specifically a `"$template_drops$"`-style power:
+`clone("plague", "$template_drops$"); t.name = "Plague"; t.drop_id = t.id; ...` — so the power's
+`drop_id` equals its own asset id, `"plague"`.
+
+Drop-style powers are triggered via `World.world.drop_manager` (a `DropManager`, `MapBox.drop_manager`):
+`Drop spawn(WorldTile pTile, string pDropID, float zHeight = -1f, float pScale = -1f, long pCasterId = -1L)`.
+So triggering plague at a tile is just `World.world.drop_manager.spawn(tile, "plague")`.
+
+Targeting: same as `spawn_actor` — resolve the `target` kingdom id to its `.capital.getTile()`, since there's
+no separate "kingdom-wide plague" API; the drop lands at a tile and (per the game's own plague mechanics,
+not independently verified here) presumably spreads from there.
+
+## event.disaster, rules.time_scale, rules.growth_rate
+
+Not yet investigated — reserved for Tasks 16–17. One early note relevant to Task 17: simulation speed is read as
 `Time.fixedDeltaTime * Config.time_scale_asset.multiplier` inside `MapBox` — so `Config.time_scale_asset` (some kind
 of selectable `TimeScaleAsset`) is the real speed control, not a simple settable float. Needs its own investigation
 in Task 17 to find out whether it's a swappable enum/asset reference or has a directly settable `multiplier`.
