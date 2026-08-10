@@ -57,9 +57,19 @@ Targeting: same as `spawn_actor` — resolve the `target` kingdom id to its `.ca
 no separate "kingdom-wide plague" API; the drop lands at a tile and (per the game's own plague mechanics,
 not independently verified here) presumably spreads from there.
 
-## event.disaster, rules.time_scale, rules.growth_rate
+## event.disaster (meteor)
 
-Not yet investigated — reserved for Tasks 16–17. One early note relevant to Task 17: simulation speed is read as
+Unlike plague, meteor **is** in `DisasterLibrary` (`id = "small_meteorite"`), whose action delegate
+(`t.action = spawnMeteorite;`) calls `Meteorite.spawnMeteoriteDisaster(WorldTile pTile, Actor pActor = null)`
+— a static method that takes an explicit tile (not just a random one; `DisasterLibrary.spawnMeteorite` calls
+it with a randomly-picked tile for the passive-disaster case, but the method itself accepts any tile).
+Body: `EffectsLibrary.spawn("fx_meteorite", pTile, "meteorite_disaster", null, 0f, -1f, -1f, pActor)`.
+
+Targeting: same kingdom→capital→tile pattern as `spawn_actor`/`plague`.
+
+## rules.time_scale, rules.growth_rate
+
+Not yet investigated — reserved for Task 17. One early note relevant to Task 17: simulation speed is read as
 `Time.fixedDeltaTime * Config.time_scale_asset.multiplier` inside `MapBox` — so `Config.time_scale_asset` (some kind
 of selectable `TimeScaleAsset`) is the real speed control, not a simple settable float. Needs its own investigation
 in Task 17 to find out whether it's a swappable enum/asset reference or has a directly settable `multiplier`.
